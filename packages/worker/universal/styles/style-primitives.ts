@@ -1,5 +1,4 @@
-import type { CSSObject } from '@emotion/react'
-import { surfaceCardCss } from './surface.ts'
+import { surfaceCardCss, type CSSObject } from './surface.ts'
 import {
 	colors,
 	mq,

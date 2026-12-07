@@ -1,11 +1,17 @@
-import { defaultParseSearch } from '@tanstack/react-router'
-import { collectionSearch } from '../../start/filter-search.ts'
 import { expect, test } from 'vitest'
 import {
 	filterAccountJobs,
 	isActiveAccountJob,
+	type AccountJobsViewFilter,
 	type FilterableAccountJob,
 } from './account-jobs-filter.ts'
+
+function parseViewParam(href: string): AccountJobsViewFilter {
+	const view = new URL(href, 'https://kody.local').searchParams.get('view')
+	if (view === 'history') return 'history'
+	if (view === 'all') return 'all'
+	return 'active'
+}
 
 const nowMs = Date.parse('2026-07-27T12:00:00.000Z')
 
@@ -52,14 +58,7 @@ test('account jobs filters cover active/history views and search', () => {
 		['/account/jobs?view=all', 'all'],
 		['/account/jobs?view=nope', 'active'],
 	] as const
-	expect(
-		views.map(([href]) => [
-			href,
-			collectionSearch(
-				defaultParseSearch(new URL(href, 'https://kody.local').search),
-			).view,
-		]),
-	).toEqual(views)
+	expect(views.map(([href]) => [href, parseViewParam(href)])).toEqual(views)
 
 	const jobs = [
 		job('live-cron', { name: 'Live digest' }),

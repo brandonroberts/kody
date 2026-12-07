@@ -1,5 +1,8 @@
-import type { CSSObject } from '@emotion/react'
 import { colors } from './tokens.ts'
+
+export type CSSObject = {
+	[key: string]: string | number | undefined | CSSObject
+}
 
 /** A small elevation step for surfaces inside another card. */
 export const nestedSurfaceDarkCss: CSSObject = {

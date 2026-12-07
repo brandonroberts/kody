@@ -32,7 +32,7 @@ import { deriveRequestContext } from '#worker/request-context/request-context.ts
 import {
 	loadBlackFridayCheckoutOffer,
 	resolveBlackFridayCodeInterval,
-} from '../../start/campaigns/black-friday-2026/server.ts'
+} from './campaigns/black-friday-2026/server.ts'
 
 export const checkoutLinkPlan = 'pro'
 

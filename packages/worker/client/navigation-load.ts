@@ -1,4 +1,12 @@
-import type { AnyRouter } from '@tanstack/react-router'
+type NavigationLoadRouter = {
+	subscribe: {
+		(
+			event: 'onBeforeLoad',
+			callback: (event: { hrefChanged: boolean }) => void,
+		): () => void
+		(event: 'onResolved', callback: () => void): () => void
+	}
+}
 
 /**
  * Tracks the router load in flight, for at most `navigationLoadArmMs`.
@@ -37,7 +45,7 @@ export function isRouterRefreshLoad() {
 }
 
 /** Chunk imports and route RPCs both run before `onResolved`. */
-export function armNavigationLoads(router: Pick<AnyRouter, 'subscribe'>) {
+export function armNavigationLoads(router: NavigationLoadRouter) {
 	const stopBefore = router.subscribe('onBeforeLoad', (event) => {
 		setRouterLoad(event.hrefChanged ? 'navigation' : 'refresh')
 	})

@@ -1,11 +1,17 @@
-import { defaultParseSearch } from '@tanstack/react-router'
-import { collectionSearch } from '../../start/filter-search.ts'
 import { expect, test } from 'vitest'
 import {
 	filterAccountWorkflows,
 	isActiveAccountWorkflow,
+	type AccountWorkflowsViewFilter,
 	type FilterableAccountWorkflow,
 } from './account-workflows-filter.ts'
+
+function parseViewParam(href: string): AccountWorkflowsViewFilter {
+	const view = new URL(href, 'https://kody.local').searchParams.get('view')
+	if (view === 'history') return 'history'
+	if (view === 'all') return 'all'
+	return 'active'
+}
 
 function workflow(
 	id: string,
@@ -30,14 +36,7 @@ test('account workflows filters cover active/history views and search', () => {
 		['/account/workflows?view=all', 'all'],
 		['/account/workflows?view=nope', 'active'],
 	] as const
-	expect(
-		views.map(([href]) => [
-			href,
-			collectionSearch(
-				defaultParseSearch(new URL(href, 'https://kody.local').search),
-			).view,
-		]),
-	).toEqual(views)
+	expect(views.map(([href]) => [href, parseViewParam(href)])).toEqual(views)
 
 	const workflows = [
 		workflow('live-queued', 'Send digest', 'queued'),

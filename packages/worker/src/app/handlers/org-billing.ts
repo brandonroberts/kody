@@ -71,7 +71,7 @@ import {
 	isBlackFridayYearlyCode,
 	isExpiredBlackFridayCode,
 	resolveBlackFridayCheckoutPromo,
-} from '../../../start/campaigns/black-friday-2026/server.ts'
+} from '#worker/billing/campaigns/black-friday-2026/server.ts'
 import { enqueuePlatformFeedbackDispatch } from '#worker/platform-feedback/dispatch-queue-producer.ts'
 import { isPlatformFeedbackDomainError } from '#worker/platform-feedback/errors.ts'
 import { submitPlatformFeedback } from '#worker/platform-feedback/service.ts'

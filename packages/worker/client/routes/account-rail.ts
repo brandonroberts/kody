@@ -383,7 +383,7 @@ function jobsRailItem(orgSlug: string | null | undefined): AccountRailItem {
  */
 function executionContextsRailItem(
 	orgSlug: string | null | undefined,
-	enabled: boolean,
+	_enabled: boolean,
 ): AccountRailItem {
 	return {
 		experiment: true,
