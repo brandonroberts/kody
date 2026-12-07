@@ -1,0 +1,21 @@
+{
+	"$schema": "../../node_modules/nx/schemas/project-schema.json",
+	"name": "angular-routing-worker",
+	"projectType": "application",
+	"sourceRoot": "packages/angular-routing-worker",
+	"implicitDependencies": ["worker"],
+	"targets": {
+		"typecheck": {
+			"executor": "nx:run-commands",
+			"options": {
+				"command": "tsc --noEmit -p packages/angular-routing-worker/tsconfig.json"
+			}
+		},
+		"test": {
+			"executor": "nx:run-commands",
+			"options": {
+				"command": "vitest run --config vitest.node-threads.config.ts packages/angular-routing-worker"
+			}
+		}
+	}
+}
