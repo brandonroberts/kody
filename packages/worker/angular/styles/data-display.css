@@ -1,0 +1,617 @@
+/*
+ * Data display primitives: Table, RecordTable, Prose/MarkdownView,
+ * CopyCodeBlock, VirtualCollection, ChartWrapper.
+ */
+
+/* Shared Table (zero-specificity cell defaults) */
+.kody-table {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: var(--font-size-sm);
+	color: var(--color-text);
+}
+
+:where(.kody-table) :where(th, td) {
+	text-align: start;
+	vertical-align: top;
+	padding: var(--spacing-xs) var(--spacing-sm);
+	border-bottom: 1px solid var(--color-border);
+}
+
+:where(.kody-table) :where(thead th) {
+	color: var(--color-text-muted);
+	font-weight: var(--font-weight-semibold);
+}
+
+:where(.kody-table) :where(caption) {
+	caption-side: top;
+	text-align: start;
+	color: var(--color-text-muted);
+	padding-bottom: var(--spacing-xs);
+}
+
+/* RecordTable */
+.kody-record-table-shell {
+	container-type: inline-size;
+	display: grid;
+	gap: var(--spacing-lg);
+	min-width: 0;
+}
+
+.kody-record-table-pane {
+	border: 1px solid var(--color-border-subtle);
+	border-radius: 1rem;
+	background: var(--color-surface);
+	box-shadow: 0 2px 8px color-mix(in srgb, var(--color-text) 3%, transparent);
+	padding: 0;
+	min-width: 0;
+	overflow: clip;
+}
+
+@media (prefers-color-scheme: dark) {
+	.kody-record-table-pane {
+		background: color-mix(in srgb, var(--color-surface) 94%, var(--color-text));
+		border-color: color-mix(
+			in srgb,
+			var(--color-border) 65%,
+			var(--color-surface)
+		);
+		box-shadow: 0 2px 8px
+			color-mix(in srgb, var(--color-background) 25%, transparent);
+	}
+}
+
+.kody-record-table-pane--plain {
+	border: 0;
+	border-radius: 0;
+	background: transparent;
+	box-shadow: none;
+}
+
+.kody-record-table-toolbar {
+	display: flex;
+	align-items: center;
+	gap: var(--spacing-sm);
+	flex-wrap: wrap;
+	padding: var(--spacing-sm) var(--spacing-md);
+	border-bottom: 1px solid var(--color-border-subtle);
+}
+
+@container (max-width: 620px) {
+	.kody-record-table-toolbar {
+		gap: var(--spacing-xs);
+	}
+}
+
+.kody-record-table-count {
+	margin: 0 0 0 auto;
+	font-size: var(--font-size-xs);
+	color: var(--color-text-muted);
+	white-space: nowrap;
+	font-variant-numeric: tabular-nums;
+	transition: opacity 120ms var(--ease-out);
+}
+
+.kody-record-table-count[data-busy] {
+	opacity: 0.45;
+}
+
+@container (max-width: 620px) {
+	.kody-record-table-count {
+		margin-left: 0;
+	}
+}
+
+.kody-record-table-scroller {
+	width: 100%;
+	min-width: 0;
+	overflow-x: auto;
+	-webkit-overflow-scrolling: touch;
+}
+
+.kody-record-table {
+	width: 100%;
+	table-layout: fixed;
+	border-collapse: collapse;
+	font-size: var(--font-size-sm);
+}
+
+.kody-record-table thead th {
+	position: sticky;
+	top: 0;
+	z-index: 1;
+	text-align: left;
+	font-size: 0.7rem;
+	font-weight: 700;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	color: var(--color-text-muted);
+	padding: var(--spacing-xs) var(--spacing-md);
+	border-bottom: 1px solid var(--color-border-subtle);
+	white-space: nowrap;
+	background-color: var(--color-surface);
+}
+
+.kody-record-table-sort-btn {
+	font: inherit;
+	color: inherit;
+	background: none;
+	border: 0;
+	padding: 0;
+	cursor: pointer;
+	display: inline-flex;
+	align-items: center;
+	gap: var(--spacing-xs);
+}
+
+.kody-record-table td {
+	padding: var(--spacing-sm) var(--spacing-md);
+	border-bottom: 1px solid var(--color-border-subtle);
+	vertical-align: middle;
+	color: var(--color-text);
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.kody-record-table th.kody-record-table-numeric,
+.kody-record-table td.kody-record-table-numeric {
+	text-align: right;
+	font-variant-numeric: tabular-nums;
+}
+
+.kody-record-table td[data-primary] {
+	font-weight: 620;
+	white-space: nowrap;
+}
+
+@container (max-width: 620px) {
+	.kody-record-table td[data-primary] {
+		white-space: normal;
+		overflow: visible;
+		overflow-wrap: anywhere;
+	}
+}
+
+.kody-record-table-row[data-selected] {
+	background-color: var(--color-primary-softest);
+	box-shadow: inset 3px 0 0 var(--color-primary);
+}
+
+.kody-record-table-row[data-record-focus] {
+	scroll-margin-top: 5.5rem;
+}
+
+@media (hover: hover) and (pointer: fine) {
+	.kody-record-table-row:not([data-selected]):hover {
+		background-color: var(--color-background);
+	}
+}
+
+.kody-record-table-row-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: 24px;
+	color: var(--color-text);
+	text-decoration: none;
+}
+
+.kody-record-table-row-link:hover {
+	text-decoration: underline;
+}
+
+.kody-record-table-record-row > td {
+	padding: 0;
+	background-color: var(--color-background);
+	box-shadow: inset 3px 0 0 var(--color-primary);
+	border-bottom: 1px solid var(--color-border-subtle);
+	min-width: 0;
+}
+
+.kody-record-table-body {
+	padding: var(--spacing-lg);
+	display: grid;
+	gap: var(--spacing-lg);
+	min-width: 0;
+	max-width: 100%;
+}
+
+.kody-record-table-empty {
+	margin: 0;
+	padding: var(--spacing-lg);
+	color: var(--color-text-muted);
+	font-size: var(--font-size-sm);
+	display: grid;
+	gap: var(--spacing-md);
+	justify-items: start;
+}
+
+.kody-record-table-footer {
+	display: grid;
+	padding: var(--spacing-sm);
+	border-top: 1px solid var(--color-border-subtle);
+}
+
+/* Stacked card fallback mode for narrow screens */
+.kody-record-table--stacked thead {
+	display: none;
+}
+
+.kody-record-table--stacked table,
+.kody-record-table--stacked tbody,
+.kody-record-table--stacked tr,
+.kody-record-table--stacked td {
+	display: block;
+	width: auto;
+}
+
+.kody-record-table--stacked tbody tr:not([data-record-row]) {
+	border-bottom: 1px solid var(--color-border-subtle);
+	padding: var(--spacing-sm) var(--spacing-md);
+}
+
+.kody-record-table--stacked td {
+	text-align: left;
+	white-space: normal;
+	overflow-wrap: anywhere;
+	border-bottom: 0;
+	padding: 0.1rem 0;
+	display: flex;
+	gap: var(--spacing-sm);
+	align-items: baseline;
+}
+
+.kody-record-table--stacked td::before {
+	content: attr(data-label);
+	flex: none;
+	min-width: 6.5rem;
+	font-size: 0.68rem;
+	font-weight: 700;
+	letter-spacing: 0.07em;
+	text-transform: uppercase;
+	color: var(--color-text-muted);
+}
+
+.kody-record-table--stacked td:not([data-label])::before,
+.kody-record-table--stacked td[data-primary]::before,
+.kody-record-table--stacked tr[data-record-row] > td::before {
+	content: none;
+}
+
+.kody-record-table--stacked td[data-primary] {
+	display: block;
+	font-size: var(--font-size-base);
+	margin-bottom: var(--spacing-xs);
+}
+
+/* Prose / MarkdownView */
+.kody-prose {
+	margin-top: clamp(1.8rem, 4vw, 2.5rem);
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.kody-prose [data-markdown-table] {
+	margin: 1.15rem 0 0;
+	max-width: 100%;
+	overflow-x: auto;
+}
+
+.kody-prose table {
+	display: table;
+	width: 100%;
+	border-collapse: collapse;
+	overflow-wrap: normal;
+}
+
+.kody-prose th,
+.kody-prose td {
+	border: 1px solid var(--color-border);
+	padding: var(--spacing-sm) var(--spacing-md);
+	text-align: left;
+	vertical-align: top;
+	overflow-wrap: break-word;
+}
+
+.kody-prose th {
+	font-weight: var(--font-weight-semibold);
+	background-color: var(--color-surface);
+	white-space: nowrap;
+}
+
+.kody-prose [data-markdown-table-compact-last] th:last-child,
+.kody-prose [data-markdown-table-compact-last] td:last-child {
+	width: max-content;
+	white-space: nowrap;
+}
+
+.kody-prose a {
+	color: var(--color-primary-text);
+	text-decoration-thickness: 1.5px;
+	text-underline-offset: 3px;
+}
+
+.kody-prose img {
+	display: block;
+	max-width: 100%;
+	height: auto;
+	margin: 1.15rem 0 0;
+	border-radius: var(--radius-md);
+	border: 1px solid var(--color-border);
+}
+
+.kody-prose [data-doc-youtube] img {
+	display: block;
+	width: 100%;
+	max-width: none;
+	height: 100%;
+	margin: 0;
+	border: none;
+	border-radius: 0;
+	object-fit: cover;
+}
+
+.kody-prose p {
+	margin: 1.15rem 0 0;
+	max-width: 62ch;
+	text-wrap: pretty;
+}
+
+.kody-prose > p:first-child {
+	margin-top: 0;
+}
+
+.kody-prose p strong,
+.kody-prose li strong {
+	color: var(--color-text);
+}
+
+.kody-prose h2 {
+	margin: clamp(2.4rem, 5vw, 3.2rem) 0 0;
+	font-size: clamp(1.45rem, 2.6vw, 1.75rem);
+	font-weight: 720;
+	letter-spacing: -0.018em;
+	line-height: 1.15;
+}
+
+.kody-prose h2[id],
+.kody-prose h3[id],
+.kody-prose h4[id],
+.kody-prose h5[id],
+.kody-prose h6[id] {
+	position: relative;
+	scroll-margin-top: 5.5rem;
+}
+
+.kody-prose h2[id]:focus-within [data-heading-anchor],
+.kody-prose h3[id]:focus-within [data-heading-anchor],
+.kody-prose h4[id]:focus-within [data-heading-anchor],
+.kody-prose h5[id]:focus-within [data-heading-anchor],
+.kody-prose h6[id]:focus-within [data-heading-anchor] {
+	opacity: 1;
+	color: var(--color-primary-text);
+}
+
+@media (hover: hover) and (pointer: fine) {
+	.kody-prose h2[id]:hover [data-heading-anchor],
+	.kody-prose h3[id]:hover [data-heading-anchor],
+	.kody-prose h4[id]:hover [data-heading-anchor],
+	.kody-prose h5[id]:hover [data-heading-anchor],
+	.kody-prose h6[id]:hover [data-heading-anchor] {
+		opacity: 1;
+		color: var(--color-primary-text);
+	}
+}
+
+.kody-prose a[data-heading-permalink] {
+	color: inherit;
+	text-decoration: none;
+}
+
+.kody-prose a[data-heading-permalink]::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+}
+
+.kody-prose a[data-heading-permalink]:hover,
+.kody-prose a[data-heading-permalink]:focus,
+.kody-prose a[data-heading-permalink]:focus-visible {
+	color: inherit;
+	text-decoration: none;
+	outline: none;
+}
+
+.kody-prose a[data-heading-permalink]:focus-visible [data-heading-anchor] {
+	box-shadow: 0 0 0 2px var(--color-primary-text);
+}
+
+.kody-prose [data-heading-text] {
+	min-width: 0;
+}
+
+.kody-prose [data-heading-text] a {
+	position: relative;
+	z-index: 1;
+}
+
+.kody-prose [data-heading-anchor] {
+	position: absolute;
+	right: 100%;
+	top: 50%;
+	transform: translateY(-50%);
+	display: inline-flex;
+	align-items: center;
+	justify-content: flex-end;
+	width: 2.75rem;
+	height: 2.75rem;
+	margin-right: 0.15rem;
+	color: var(--color-text-muted);
+	opacity: 0;
+	border-radius: var(--radius-sm);
+	transition:
+		opacity 120ms ease,
+		color 120ms ease;
+}
+
+.kody-prose [data-heading-anchor] svg {
+	width: 1rem;
+	height: 1rem;
+}
+
+.kody-prose h2 + p {
+	margin-top: 1rem;
+}
+
+.kody-prose ul,
+.kody-prose ol {
+	margin: 1.15rem 0 0;
+	padding-left: 1.25rem;
+	display: grid;
+	gap: 0.6rem;
+	min-width: 0;
+}
+
+.kody-prose li {
+	min-width: 0;
+	padding-left: 0.25rem;
+	text-wrap: pretty;
+	overflow-wrap: anywhere;
+}
+
+.kody-prose li::marker {
+	color: var(--color-primary-text);
+}
+
+.kody-prose blockquote {
+	margin: 1.4rem 0 0;
+	padding: 0 0 0 1.1rem;
+	border-left: 2px solid var(--color-border);
+	color: var(--color-text-muted);
+}
+
+.kody-prose blockquote p:first-child {
+	margin-top: 0;
+}
+
+.kody-prose code {
+	font: 500 0.92em / 1.2 var(--font-mono);
+	background-color: var(--color-surface);
+	border: 1px solid var(--color-border);
+	border-radius: 6px;
+	padding: 0.1em 0.4em;
+	overflow-wrap: anywhere;
+}
+
+.kody-prose pre {
+	margin: 1.4rem 0 0;
+	padding: 1rem 1.15rem;
+	background-color: var(--color-surface);
+	border: 1px solid var(--color-border);
+	border-radius: 10px;
+	overflow-x: auto;
+}
+
+.kody-prose pre code {
+	font: 500 0.88em / 1.55 var(--font-mono);
+	background-color: transparent;
+	border: none;
+	border-radius: 0;
+	padding: 0;
+	white-space: pre;
+	overflow-wrap: normal;
+}
+
+.kody-doc-callout {
+	margin: 1.4rem 0 var(--spacing-lg);
+	max-width: 62ch;
+}
+
+.kody-doc-callout > strong {
+	font-size: 0.92rem;
+	color: var(--color-text);
+}
+
+.kody-doc-callout > p {
+	margin: 0;
+	color: var(--color-text);
+}
+
+.kody-doc-disclosure {
+	margin: var(--spacing-lg) 0 0;
+	max-width: 62ch;
+}
+
+/* CopyCodeBlock */
+.kody-copy-code {
+	position: relative;
+	min-width: 0;
+	max-width: 100%;
+}
+
+.kody-copy-code pre {
+	margin: 0;
+	padding: var(--spacing-sm) var(--spacing-md);
+	overflow-x: auto;
+	max-width: 100%;
+}
+
+.kody-copy-code[data-copy-code] pre {
+	padding-inline-end: var(--spacing-sm);
+	overflow-x: hidden;
+}
+
+.kody-copy-code[data-copy-code] pre code {
+	display: block;
+	min-width: 0;
+	overflow-x: auto;
+	margin-inline-end: var(--spacing-xl);
+}
+
+.kody-copy-code-btn {
+	position: absolute;
+	z-index: 1;
+	top: 0.45rem;
+	right: 0.45rem;
+}
+
+.kody-copy-code-btn[data-copy-state='copied'] {
+	color: var(--color-primary-text);
+}
+
+.kody-copy-code-btn[data-copy-state='error'] {
+	color: var(--color-danger);
+}
+
+/* VirtualCollection */
+.kody-virtual-collection {
+	min-height: 0;
+	min-width: 0;
+	flex: 1;
+	height: 100%;
+	overflow: auto;
+}
+
+.kody-virtual-collection-inner {
+	position: relative;
+	width: 100%;
+}
+
+.kody-virtual-collection-item {
+	position: absolute;
+	top: 0;
+	min-width: 0;
+}
+
+/* ChartWrapper */
+.kody-chart-wrapper {
+	display: grid;
+	gap: var(--spacing-sm);
+	min-width: 0;
+	width: 100%;
+}
+
+.kody-chart-surface {
+	position: relative;
+	min-width: 0;
+	width: 100%;
+}

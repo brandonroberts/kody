@@ -1,0 +1,422 @@
+/*
+ * Layout primitives: Stack, Inline, Section, Toolbar, page headers,
+ * detail grids, visually hidden utilities, and illustrated error layouts.
+ */
+
+/* Stack */
+.kody-stack {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	align-content: start;
+	gap: var(--kody-stack-gap, var(--spacing-md));
+}
+
+.kody-stack--xs {
+	--kody-stack-gap: var(--spacing-xs);
+}
+.kody-stack--sm {
+	--kody-stack-gap: var(--spacing-sm);
+}
+.kody-stack--md {
+	--kody-stack-gap: var(--spacing-md);
+}
+.kody-stack--lg {
+	--kody-stack-gap: var(--spacing-lg);
+}
+.kody-stack--xl {
+	--kody-stack-gap: var(--spacing-xl);
+}
+.kody-stack--2xl {
+	--kody-stack-gap: var(--spacing-2xl);
+}
+
+.kody-stack--align-start {
+	justify-items: flex-start;
+}
+.kody-stack--align-center {
+	justify-items: center;
+}
+.kody-stack--align-end {
+	justify-items: flex-end;
+}
+.kody-stack--align-baseline {
+	justify-items: baseline;
+}
+.kody-stack--align-stretch {
+	justify-items: stretch;
+}
+
+.kody-list-reset {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+/* Inline */
+.kody-inline {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: flex-start;
+	gap: var(--kody-inline-gap, var(--spacing-sm));
+	min-width: 0;
+}
+
+.kody-inline--nowrap {
+	flex-wrap: nowrap;
+}
+
+.kody-inline--xs {
+	--kody-inline-gap: var(--spacing-xs);
+}
+.kody-inline--sm {
+	--kody-inline-gap: var(--spacing-sm);
+}
+.kody-inline--md {
+	--kody-inline-gap: var(--spacing-md);
+}
+.kody-inline--lg {
+	--kody-inline-gap: var(--spacing-lg);
+}
+.kody-inline--xl {
+	--kody-inline-gap: var(--spacing-xl);
+}
+.kody-inline--2xl {
+	--kody-inline-gap: var(--spacing-2xl);
+}
+
+.kody-inline--align-start {
+	align-items: flex-start;
+}
+.kody-inline--align-center {
+	align-items: center;
+}
+.kody-inline--align-end {
+	align-items: flex-end;
+}
+.kody-inline--align-baseline {
+	align-items: baseline;
+}
+.kody-inline--align-stretch {
+	align-items: stretch;
+}
+
+.kody-inline--justify-start {
+	justify-content: flex-start;
+}
+.kody-inline--justify-center {
+	justify-content: center;
+}
+.kody-inline--justify-end {
+	justify-content: flex-end;
+}
+.kody-inline--justify-between {
+	justify-content: space-between;
+}
+
+/* Section */
+.kody-section-title {
+	margin: 0;
+	min-width: 0;
+	overflow-wrap: anywhere;
+	font-size: var(--font-size-base);
+	font-weight: var(--font-weight-semibold);
+	line-height: 1.3;
+	color: var(--color-text);
+}
+
+.kody-section-title--sm {
+	font-size: var(--font-size-sm);
+}
+
+.kody-section-description {
+	margin: 0;
+	color: var(--color-text-muted);
+	font-size: var(--font-size-sm);
+	max-width: 60ch;
+}
+
+/* Toolbar */
+.kody-toolbar-search {
+	flex: 1 1 16rem;
+	min-width: 0;
+}
+
+.kody-toolbar-count {
+	margin: 0;
+	color: var(--color-text-muted);
+	font-size: var(--font-size-sm);
+}
+
+/* Page headers & containers */
+.kody-stacked-page {
+	display: grid;
+	gap: var(--spacing-lg);
+}
+
+.kody-page-head {
+	position: relative;
+	text-align: center;
+	isolation: isolate;
+}
+
+.kody-page-head::before {
+	content: '';
+	position: absolute;
+	z-index: -1;
+	inset: -70% -20% -160%;
+	background: radial-gradient(
+		ellipse 44% 55% at 50% 38%,
+		oklch(from var(--color-text) l c h / 0.05),
+		transparent 72%
+	);
+	mask-image: var(--kody-pattern);
+	mask-position: center;
+	mask-size: 340px;
+	mask-repeat: repeat;
+	-webkit-mask-image: var(--kody-pattern);
+	-webkit-mask-position: center;
+	-webkit-mask-size: 340px;
+	-webkit-mask-repeat: repeat;
+	pointer-events: none;
+}
+
+.kody-page-head h1 {
+	margin: 0;
+	font-size: clamp(2.4rem, 5.5vw, 3.8rem);
+	font-weight: 760;
+	letter-spacing: -0.028em;
+	line-height: 1.04;
+}
+
+.kody-page-head h1 em {
+	font-style: normal;
+	color: var(--color-primary-text);
+}
+
+.kody-page-head > p {
+	margin: 1rem auto 0;
+	color: var(--color-text-muted);
+	font-size: 1.08rem;
+	max-width: 46ch;
+	text-wrap: balance;
+}
+
+.kody-page-header {
+	display: grid;
+	gap: var(--spacing-xs);
+}
+
+.kody-page-eyebrow {
+	font-size: var(--font-size-xs);
+	letter-spacing: 0.12em;
+	text-transform: uppercase;
+	color: var(--color-text-muted);
+}
+
+.kody-page-title {
+	margin: 0;
+	font-size: var(--font-size-xl);
+	font-weight: var(--font-weight-semibold);
+	color: var(--color-text);
+}
+
+.kody-page-description {
+	margin: 0;
+	color: var(--color-text-muted);
+}
+
+.kody-package-detail-page {
+	position: relative;
+	isolation: isolate;
+	max-width: var(--layout-max-extended);
+	margin-inline: auto;
+	padding: var(--spacing-lg) var(--page-gutter) var(--spacing-2xl);
+}
+
+@media (max-width: 1024px) {
+	.kody-package-detail-page {
+		padding: var(--spacing-md) var(--page-gutter) var(--spacing-xl);
+	}
+}
+
+.kody-package-detail-page::before {
+	content: '';
+	position: absolute;
+	z-index: -1;
+	inset: auto;
+	top: -3rem;
+	inset-inline: -30%;
+	height: 44rem;
+	background: radial-gradient(
+		ellipse 46% 55% at 70% 22%,
+		oklch(from var(--color-text) l c h / 0.025),
+		transparent 72%
+	);
+	mask-image: var(--kody-pattern);
+	mask-position: center;
+	mask-size: 340px;
+	mask-repeat: repeat;
+	-webkit-mask-image: var(--kody-pattern);
+	-webkit-mask-position: center;
+	-webkit-mask-size: 340px;
+	-webkit-mask-repeat: repeat;
+	pointer-events: none;
+}
+
+[data-workspace-panel] .kody-package-detail-page::before {
+	display: none;
+}
+
+/* Lists & detail grids */
+.kody-list {
+	margin: 0;
+	padding-left: var(--spacing-lg);
+	display: grid;
+	gap: var(--spacing-xs);
+	color: var(--color-text);
+}
+
+.kody-detail-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
+	gap: var(--spacing-md);
+}
+
+.kody-detail-item {
+	display: grid;
+	gap: var(--spacing-xs);
+	align-content: start;
+	min-width: 0;
+}
+
+.kody-detail-label {
+	font-size: var(--font-size-sm);
+	font-weight: var(--font-weight-medium);
+	color: var(--color-text-muted);
+}
+
+.kody-detail-value {
+	display: block;
+	max-width: 100%;
+	min-width: 0;
+	color: var(--color-text);
+	overflow-wrap: anywhere;
+	white-space: normal;
+}
+
+.kody-logo-well {
+	display: grid;
+	place-items: center;
+	flex: none;
+	box-sizing: border-box;
+	width: var(--kody-logo-well-size, 3.2rem);
+	height: var(--kody-logo-well-size, 3.2rem);
+	border-radius: var(--kody-logo-well-radius, 12px);
+	border: var(--kody-logo-well-border-width, 1px) solid var(--color-border);
+	background-color: var(--color-logo-well);
+	color: var(--color-logo-well-ink);
+	overflow: hidden;
+}
+
+/* Accessibility utilities */
+.kody-visually-hidden {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	padding: 0;
+	margin: -1px;
+	overflow: hidden;
+	clip: rect(0, 0, 0, 0);
+	white-space: nowrap;
+	border: 0;
+}
+
+.kody-visually-hidden-until-focused {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	padding: 0;
+	margin: -1px;
+	overflow: hidden;
+	clip: rect(0, 0, 0, 0);
+	white-space: nowrap;
+	border: 0;
+}
+
+.kody-visually-hidden-until-focused:focus-visible {
+	outline: 2px solid var(--color-primary);
+	outline-offset: 2px;
+	position: fixed;
+	top: var(--spacing-sm);
+	left: var(--spacing-sm);
+	z-index: 1000;
+	width: auto;
+	height: auto;
+	margin: 0;
+	padding: var(--spacing-sm) var(--spacing-md);
+	overflow: visible;
+	clip: auto;
+	white-space: normal;
+	border: 1px solid var(--color-primary);
+	border-radius: var(--radius-md);
+	background-color: var(--color-surface);
+	color: var(--color-primary-text);
+	font-weight: var(--font-weight-semibold);
+}
+
+/* Illustrated 404 / 403 / 500 error pages */
+.kody-illustrated-error-page {
+	box-sizing: border-box;
+	width: 100%;
+	max-width: var(--layout-max-narrow);
+	margin-inline: auto;
+	padding: clamp(
+			var(--spacing-xl),
+			6vw,
+			calc(var(--spacing-2xl) + var(--spacing-md))
+		)
+		var(--page-gutter)
+		clamp(var(--spacing-2xl), 8vw, calc(var(--spacing-2xl) + var(--spacing-xl)));
+	display: grid;
+	justify-items: center;
+	text-align: center;
+	gap: var(--spacing-md);
+}
+
+.kody-illustrated-error-image {
+	width: min(18rem, 72vw);
+	height: auto;
+	display: block;
+}
+
+.kody-illustrated-error-image--tall {
+	width: min(16rem, 64vw);
+	max-height: min(24rem, 52vh);
+	object-fit: contain;
+}
+
+.kody-illustrated-error-heading {
+	margin: var(--spacing-sm) 0 0;
+	font: 700 clamp(1.6rem, 4vw, 2.1rem) / 1.15 var(--font-display);
+	letter-spacing: -0.02em;
+	color: var(--color-text);
+	text-wrap: balance;
+}
+
+.kody-illustrated-error-copy {
+	margin: 0;
+	max-width: 36rem;
+	color: var(--color-text-muted);
+	font-size: 1.02rem;
+	line-height: 1.5;
+	text-wrap: pretty;
+}
+
+.kody-illustrated-error-actions {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: var(--spacing-sm);
+	margin-top: var(--spacing-sm);
+}

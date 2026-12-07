@@ -1,11 +1,10 @@
 import { officeViewers } from './tools/vite-office-viewers.ts'
+import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import angular from '@analogjs/vite-plugin-angular'
 import { cloudflare } from '@cloudflare/vite-plugin'
-import { tanstackStart } from '@tanstack/react-start/plugin/vite'
-import { redact } from '@tanstack/redact/vite'
-import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vite'
+import { defineConfig, type Plugin } from 'vite'
 import {
 	collectLocalOriginDevVars,
 	localGeneratedConfigBasename,
@@ -19,7 +18,6 @@ import { ensureWorkerBundlerModules } from './tools/build-worker-bundler-modules
 import { inlineCssText } from './tools/vite-inline-css-text.ts'
 import { markdownAsText } from './tools/vite-markdown-as-text.ts'
 import { harfbuzzWorker } from './tools/vite-harfbuzz-worker.ts'
-import { flattenClientPreloads } from './tools/vite-flatten-client-preloads.ts'
 import { workerWholeGraphReload } from './tools/vite-worker-whole-graph-reload.ts'
 
 const root = path.dirname(fileURLToPath(import.meta.url))
@@ -44,26 +42,210 @@ function alias(prefix: string, target: string) {
 	}
 }
 
-// Match tanstack.com's Worker setup: every server variant uses one runtime.
-const redactServerAliases = [
-	'react-dom/server',
-	'react-dom/server.edge',
-	'react-dom/server.node',
-	'react-dom/server.bun',
-	'react-dom/server.browser',
-	'react-dom/static.edge',
-	'react-dom/static.node',
-	'react-dom/static',
-].map((specifier) => ({
-	find: new RegExp(`^${specifier.replaceAll('.', '\\.')}$`),
-	replacement: '@tanstack/redact/server',
-}))
-
 // The static asset handler redirects literal @ in an asset path to %40.
 function clientChunkFileName({ name }: { name: string }) {
 	return name.includes('@')
 		? `assets/${name.replace(/[^A-Za-z0-9._-]/g, '_')}-[hash].js`
 		: 'assets/[name]-[hash].js'
+}
+
+const CLIENT_MANIFEST_VIRTUAL_ID = 'virtual:kody-angular-client-manifest'
+const CLIENT_MANIFEST_RESOLVED_ID = `\0${CLIENT_MANIFEST_VIRTUAL_ID}`
+
+type ClientManifestData = {
+	dev: boolean
+	scripts: Array<string>
+	styles: Array<string>
+	preloads: Array<string>
+}
+
+/**
+ * Builds the Angular client bundle before the Cloudflare Worker SSR bundle
+ * and exposes the hashed entry script, CSS stylesheets, and flattened static
+ * modulepreload closure via `virtual:kody-angular-client-manifest`.
+ *
+ * Avoids emitting `dist/client/index.html` so `env.ASSETS.fetch(GET /)` never
+ * shadows dynamic SSR document rendering.
+ */
+const CLIENT_MANIFEST_CACHE_FILE = path.resolve(
+	root,
+	'node_modules/.tmp/kody-angular-client-manifest.json',
+)
+
+function kodyAngularClientManifestPlugin(command: 'serve' | 'build'): Plugin {
+	let manifest: ClientManifestData =
+		command === 'serve'
+			? {
+					dev: true,
+					scripts: ['/@vite/client', '/packages/worker/angular/main.ts'],
+					styles: [],
+					preloads: [],
+				}
+			: {
+					dev: false,
+					scripts: [],
+					styles: [],
+					preloads: [],
+				}
+
+	type BundleItem = {
+		type: string
+		fileName: string
+		isEntry?: boolean
+		imports?: ReadonlyArray<string>
+		viteMetadata?: { importedCss?: Set<string> }
+	}
+
+	function populateFromItems(items: ReadonlyArray<BundleItem>) {
+		const byName = new Map<string, BundleItem>()
+		for (const item of items) {
+			byName.set(item.fileName, item)
+		}
+		const scripts: Array<string> = []
+		const preloadSet = new Set<string>()
+		const styleSet = new Set<string>()
+
+		for (const item of items) {
+			if (item.type === 'asset' && item.fileName.endsWith('.css')) {
+				styleSet.add(`/${item.fileName}`)
+			}
+			if (item.type !== 'chunk' || !item.isEntry) continue
+			scripts.push(`/${item.fileName}`)
+
+			const visited = new Set<string>([item.fileName])
+			const queue: Array<string> = [item.fileName]
+			while (queue.length > 0) {
+				const currentName = queue.shift()!
+				const current = byName.get(currentName)
+				if (!current || current.type !== 'chunk') continue
+				for (const css of current.viteMetadata?.importedCss ?? []) {
+					styleSet.add(`/${css}`)
+				}
+				for (const imported of current.imports ?? []) {
+					if (visited.has(imported)) continue
+					visited.add(imported)
+					preloadSet.add(`/${imported}`)
+					queue.push(imported)
+				}
+			}
+		}
+
+		if (scripts.length > 0) {
+			manifest = {
+				dev: false,
+				scripts,
+				styles: Array.from(styleSet),
+				preloads: Array.from(preloadSet),
+			}
+			fs.mkdirSync(path.dirname(CLIENT_MANIFEST_CACHE_FILE), {
+				recursive: true,
+			})
+			fs.writeFileSync(CLIENT_MANIFEST_CACHE_FILE, JSON.stringify(manifest))
+		}
+	}
+
+	return {
+		name: 'kody:angular-client-manifest',
+		buildApp: {
+			order: 'pre',
+			async handler(builder) {
+				const clientEnv = builder.environments.client
+				if (clientEnv && !clientEnv.isBuilt) {
+					fs.rmSync(CLIENT_MANIFEST_CACHE_FILE, { force: true })
+					const built = await builder.build(clientEnv)
+					const outputs = Array.isArray(built) ? built : [built]
+					const items: Array<BundleItem> = []
+					for (const out of outputs) {
+						if (out && typeof out === 'object' && 'output' in out) {
+							const list = (out as { output?: ReadonlyArray<BundleItem> })
+								.output
+							if (Array.isArray(list)) items.push(...list)
+						}
+					}
+					populateFromItems(items)
+				}
+			},
+		},
+		generateBundle(_options, bundle) {
+			if (this.environment.name !== 'client') return
+			populateFromItems(Object.values(bundle) as ReadonlyArray<BundleItem>)
+		},
+		resolveId(id) {
+			if (id === CLIENT_MANIFEST_VIRTUAL_ID) {
+				return CLIENT_MANIFEST_RESOLVED_ID
+			}
+			return undefined
+		},
+		load(id) {
+			if (id === CLIENT_MANIFEST_RESOLVED_ID) {
+				if (
+					command === 'build' &&
+					manifest.scripts.length === 0 &&
+					fs.existsSync(CLIENT_MANIFEST_CACHE_FILE)
+				) {
+					manifest = JSON.parse(
+						fs.readFileSync(CLIENT_MANIFEST_CACHE_FILE, 'utf8'),
+					) as ClientManifestData
+				}
+				if (command === 'build' && manifest.scripts.length === 0) {
+					this.error(
+						'kody:angular-client-manifest: client build did not populate entry scripts before SSR build',
+					)
+				}
+				return `export default ${JSON.stringify(manifest)};`
+			}
+			return undefined
+		},
+	}
+}
+
+/**
+ * Restrict Angular's `ngtsc` and build-optimizer transform hooks so Rolldown
+ * never crosses the Rust->JS bridge (or allocates transform caches) for Kody's
+ * 1,500+ non-Angular backend worker modules or multi-MB generated JS bundles.
+ */
+function scopeAngularPlugins(plugins: Array<Plugin>): Array<Plugin> {
+	return plugins.map((plugin) => {
+		if (
+			plugin.name === '@analogjs/vite-plugin-angular' &&
+			plugin.transform &&
+			typeof plugin.transform === 'object'
+		) {
+			return {
+				...plugin,
+				transform: {
+					...plugin.transform,
+					filter: {
+						id: {
+							include: [/\/packages\/worker\/angular\/.*\.ts(?:\?|$)/],
+							exclude: [
+								/node_modules/,
+								'type=script',
+								'@ng/component',
+								/\/packages\/worker\/angular\/(?:server\.ts|http-entry\.ts|server\/|http-routes\/)/,
+							],
+						},
+					},
+				},
+			}
+		}
+		if (
+			plugin.name === '@analogjs/vite-plugin-angular-optimizer' &&
+			plugin.transform &&
+			typeof plugin.transform === 'object'
+		) {
+			return {
+				...plugin,
+				transform: {
+					...plugin.transform,
+					filter: {
+						id: /fesm20.*\.[cm]?js(?:\?|$)/,
+					},
+				},
+			}
+		}
+		return plugin
+	})
 }
 
 export default defineConfig(async ({ command }) => {
@@ -77,22 +259,12 @@ export default defineConfig(async ({ command }) => {
 	let serveWranglerConfigPath = wranglerConfigPath
 
 	if (command === 'serve' && !isOriginDeployBuild) {
-		// Vite's Cloudflare plugin reads Worker bindings from the Wrangler
-		// config, not process env. Write the same local-dev vars wrangler-env
-		// used to pass with `--var` so origin `env` still sees them.
-		// E2E uses a separate generated basename so it cannot overwrite a
-		// concurrent `dev:ensure` config on reload (#3731).
 		const generatedBasename = localGeneratedConfigBasename(process.env)
 		serveWranglerConfigPath = await writeLocalOriginDevConfig({
 			originConfigPath: wranglerConfigPath,
 			envName,
 			vars: collectLocalOriginDevVars(process.env, process.env.PORT),
 			generatedBasename,
-			// Same always-remote strip as the platform sibling: keep the
-			// committed production/preview `artifacts` binding for deploys,
-			// but omit it from the generated local origin so `packageSave`
-			// uses the mock Artifacts REST path instead of failing with
-			// "Binding ARTIFACTS needs to be run remotely".
 			dropAlwaysRemoteBindings: ['artifacts'],
 		})
 		if (process.env.KODY_E2E_WEB_SERVER === '1') {
@@ -115,11 +287,6 @@ export default defineConfig(async ({ command }) => {
 				)
 			}
 		}
-		// Jobs + highlight stay attached in the test env (Playwright e2e).
-		// Platform/runtime have no test env and stay skipped there. Pin the
-		// registered names so origin `service: "kody-jobs"` / `kody-highlight`
-		// resolve under `--env production` (otherwise wrangler registers
-		// `kody-jobs-production`).
 		const jobsDevConfigPath = await writeLocalAuxiliaryDevConfig({
 			configPath: 'packages/jobs-worker/wrangler.jsonc',
 			envName,
@@ -188,6 +355,9 @@ export default defineConfig(async ({ command }) => {
 			client: {
 				build: {
 					rolldownOptions: {
+						input: {
+							main: path.resolve(root, 'packages/worker/angular/main.ts'),
+						},
 						output: {
 							chunkFileNames: clientChunkFileName,
 							entryFileNames: clientChunkFileName,
@@ -217,10 +387,8 @@ export default defineConfig(async ({ command }) => {
 					},
 				},
 				optimizeDeps: { noDiscovery: true, include: [] },
-				resolve: { noExternal: ['@tanstack/redact'] },
 			},
 		},
-		ssr: { noExternal: ['@tanstack/redact'] },
 		build: {
 			sourcemap: true,
 			outDir: process.env.KODY_VITE_OUTDIR ?? 'dist',
@@ -230,14 +398,18 @@ export default defineConfig(async ({ command }) => {
 			harfbuzzWorker(),
 			markdownAsText(),
 			inlineCssText(),
+			kodyAngularClientManifestPlugin(command),
+			...scopeAngularPlugins(
+				angular({
+					tsconfig: path.resolve(root, 'packages/worker/tsconfig-angular.json'),
+					jit: false,
+					liveReload: command === 'serve',
+				}),
+			),
 			cloudflare({
 				configPath: serveWranglerConfigPath,
 				viteEnvironment: { name: 'ssr' },
 				persistState: { path: persistPath },
-				// E2E webServer sets KODY_E2E_WEB_SERVER=1 and uses its own
-				// persist dir + port. Disabling the inspector avoids fighting
-				// a healthy `dev:ensure` origin for the default inspector port
-				// (Parent environment not initialized / #3731).
 				inspectorPort: (() => {
 					if (process.env.KODY_E2E_WEB_SERVER === '1') return false
 					if (process.env.KODY_VITE_INSPECTOR_PORT === 'false') return false
@@ -251,54 +423,16 @@ export default defineConfig(async ({ command }) => {
 				auxiliaryWorkers,
 			}),
 			workerWholeGraphReload(),
-			redact(),
-			...flattenClientPreloads(
-				tanstackStart({
-					srcDirectory: 'packages/worker/start',
-					serverFns: {
-						base: '/_serverFn',
-					},
-					router: {
-						basepath: '/',
-						codeSplittingOptions: {
-							defaultBehavior: [
-								['loader'],
-								['component'],
-								['pendingComponent'],
-								['errorComponent'],
-								['notFoundComponent'],
-							],
-						},
-					},
-					server: { entry: 'server.ts' },
-				}),
-			),
-			react({
-				include: /\/start\/.*\.[jt]sx?$/,
-				jsxImportSource: '@emotion/react',
-			}),
 		],
 		resolve: {
 			alias: [
-				...redactServerAliases,
-				{
-					find: /^use-sync-external-store\/shim\/index\.js$/,
-					replacement: '@tanstack/redact',
-				},
-
-				{
-					find: /^#start\/server\/(.*)$/,
-					replacement: path.resolve(root, 'packages/worker/start/server/$1.ts'),
-				},
+				alias('#angular', path.resolve(root, 'packages/worker/angular')),
 				alias('#app', path.resolve(root, 'packages/worker/src/app')),
 				alias('#client', path.resolve(root, 'packages/worker/client')),
 				alias('#universal', path.resolve(root, 'packages/worker/universal')),
 				alias('#worker', path.resolve(root, 'packages/worker/src')),
 				alias('#mcp', path.resolve(root, 'packages/worker/src/mcp')),
 			],
-		},
-		oxc: {
-			jsx: { runtime: 'automatic' as const, importSource: '@emotion/react' },
 		},
 	}
 })

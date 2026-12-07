@@ -1,0 +1,58 @@
+/*
+ * Derived semantic CSS tokens complementing `packages/worker/public/styles.css`.
+ * All colors, typography, spacing, radius, shadow, and motion base variables
+ * come from `public/styles.css` (`:root` + `@media (prefers-color-scheme: dark)`
+ * + `@supports not (color: oklch(0 0 0))`).
+ */
+
+:root {
+	/* Derived color mixes matching universal/styles/tokens.ts */
+	--color-primary-softest: color-mix(
+		in srgb,
+		var(--color-primary) 6%,
+		transparent
+	);
+	--color-primary-soft: color-mix(
+		in srgb,
+		var(--color-primary) 12%,
+		transparent
+	);
+	--color-primary-soft-strong: color-mix(
+		in srgb,
+		var(--color-primary) 15%,
+		transparent
+	);
+	--color-border-subtle: color-mix(
+		in srgb,
+		var(--color-border) 30%,
+		var(--color-surface)
+	);
+	--color-error: var(--color-danger);
+	--color-error-hover: var(--color-danger-hover);
+
+	/* Fixed non-theme plates and scrim ink */
+	--color-logo-well: #ffffff;
+	--color-logo-well-ink: #111111;
+	--color-on-scrim: oklch(1 0 0);
+
+	/* Layout measures matching universal/styles/style-primitives.ts */
+	--layout-max-narrow: 48rem;
+	--layout-max-content: 64rem;
+	--layout-max-extended: 72rem;
+	--layout-max-wide: 96rem;
+	--article-measure: 43rem;
+	--page-gutter: clamp(1.25rem, 4vw, 2.5rem);
+
+	/* Sticky site header geometry */
+	--site-header-nav-padding-block: 0.8rem;
+	--site-header-brand-min-height: 44px;
+	--site-header-hairline: 1px;
+	--site-header-height: calc(
+		var(--site-header-nav-padding-block) + var(--site-header-brand-min-height) +
+			var(--site-header-nav-padding-block) + var(--site-header-hairline)
+	);
+	--account-rail-content-top: 5rem;
+	--account-rail-gap-below-header: calc(
+		var(--account-rail-content-top) - var(--site-header-height)
+	);
+}

@@ -1,6 +1,5 @@
 import { Resvg } from '@resvg/resvg-wasm'
 import satori, { init as initSatori } from 'satori/standalone'
-import { createElement, type ReactNode } from 'react'
 import { loadAdditionalOgAsset } from '#worker/og/og-emoji.ts'
 import {
 	ensureOgBinaryAssetsReady,
@@ -76,7 +75,14 @@ export function withBalancedTextWrap(
 	return { ...props, style: { ...style, textWrap: 'balance' } }
 }
 
-function renderSatoriChild(child: SatoriChild): ReactNode {
+type SatoriVNode = {
+	type: string
+	props: Omit<SatoriElement['props'], 'children'> & {
+		children?: string | SatoriVNode | Array<string | SatoriVNode>
+	}
+}
+
+function renderSatoriChild(child: SatoriChild): string | SatoriVNode {
 	if (typeof child === 'string') return child
 	const { children, ...props } = child.props
 	const descendants =
@@ -85,11 +91,19 @@ function renderSatoriChild(child: SatoriChild): ReactNode {
 			: Array.isArray(children)
 				? children
 				: [children]
-	return createElement(
-		child.type,
-		withBalancedTextWrap(child.type, props, descendants),
-		...descendants.map(renderSatoriChild),
-	)
+	const renderedChildren = descendants.map(renderSatoriChild)
+	const balancedProps = withBalancedTextWrap(child.type, props, descendants)
+	if (renderedChildren.length === 0) {
+		return { type: child.type, props: balancedProps }
+	}
+	return {
+		type: child.type,
+		props: {
+			...balancedProps,
+			children:
+				renderedChildren.length === 1 ? renderedChildren[0] : renderedChildren,
+		},
+	}
 }
 
 export const ensureOgWasmReady: () => Promise<void> = isolateMemo(() =>
@@ -322,28 +336,31 @@ export async function renderOgImage(
 
 	const bodyFontData = getWixMadeforTextLatin400FontData()
 	const displayFontData = getBricolageGrotesqueLatin700FontData()
-	const svg = await satori(renderSatoriChild(markup), {
-		width: OG_WIDTH,
-		height: OG_HEIGHT,
-		// Latin fonts have no color-emoji glyphs. Twemoji images fill the gap
-		// the same way epic-camp-tickets does: satori asks for each grapheme
-		// via `loadAdditionalAsset` and we return a data URI.
-		loadAdditionalAsset: loadAdditionalOgAsset,
-		fonts: [
-			{
-				name: 'Wix Madefor Text',
-				data: bodyFontData,
-				weight: 400,
-				style: 'normal',
-			},
-			{
-				name: 'Bricolage Grotesque',
-				data: displayFontData,
-				weight: 700,
-				style: 'normal',
-			},
-		],
-	})
+	const svg = await satori(
+		renderSatoriChild(markup) as Parameters<typeof satori>[0],
+		{
+			width: OG_WIDTH,
+			height: OG_HEIGHT,
+			// Latin fonts have no color-emoji glyphs. Twemoji images fill the gap
+			// the same way epic-camp-tickets does: satori asks for each grapheme
+			// via `loadAdditionalAsset` and we return a data URI.
+			loadAdditionalAsset: loadAdditionalOgAsset,
+			fonts: [
+				{
+					name: 'Wix Madefor Text',
+					data: bodyFontData,
+					weight: 400,
+					style: 'normal',
+				},
+				{
+					name: 'Bricolage Grotesque',
+					data: displayFontData,
+					weight: 700,
+					style: 'normal',
+				},
+			],
+		},
+	)
 
 	const resvg = new Resvg(svg, {
 		fitTo: { mode: 'width', value: OG_WIDTH },

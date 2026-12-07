@@ -5,6 +5,7 @@
   "license": "LicenseRef-Kody-FSL-1.1-ALv2-Personal",
   "type": "module",
   "imports": {
+    "#angular/*": "./packages/worker/angular/*",
     "#app/*": "./packages/worker/src/app/*",
     "#client/*": "./packages/worker/client/*",
     "#universal/*": "./packages/worker/universal/*",
@@ -35,7 +36,8 @@
     "dev:mock-cloudflare": "node --env-file=packages/worker/.env ./wrangler-env.ts dev --local --config packages/mock-servers/cloudflare/wrangler.jsonc",
     "deploy": "node --input-type=module -e \"if (['preview','test'].includes(process.env.CLOUDFLARE_ENV ?? '')) { await import('./tools/prepare-e2e-env.ts'); }\" && node --env-file=packages/worker/.env tools/deploy.ts --outdir .wrangler/sentry-bundle --upload-source-maps",
     "sentry:upload-sourcemaps": "node tools/sentry-upload-sourcemaps.ts",
-    "build": "vite build && node tools/ci/verify-redact-build.mjs",
+    "build": "vite build && node tools/ci/verify-angular-build.mjs",
+    "typecheck:angular": "ngc -p packages/worker/tsconfig-angular-typecheck.json --noEmit",
     "backup:build": "wrangler deploy --dry-run --config packages/backup-control-plane/wrangler.jsonc",
     "backup:deploy": "wrangler deploy --config packages/backup-control-plane/wrangler.jsonc",
     "status:build": "wrangler deploy --dry-run --config packages/status/wrangler.jsonc",
@@ -128,6 +130,12 @@
     "ui-audit": "node tools/ui-audit/run.ts"
   },
   "devDependencies": {
+    "@analogjs/platform": "^3.0.1",
+    "@analogjs/vite-plugin-angular": "^3.0.1",
+    "@analogjs/vitest-angular": "^3.0.1",
+    "@angular/build": "^22.3.0",
+    "@angular/compiler": "^22.3.2",
+    "@angular/compiler-cli": "^22.3.2",
     "@axe-core/playwright": "^4.13.0",
     "@cloudflare/vite-plugin": "^1.72.1",
     "@cloudflare/vitest-plugin": "^1.10.3",

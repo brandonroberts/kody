@@ -1,0 +1,288 @@
+/*
+ * Form primitives: Field, Input, Textarea, Select, InputGroup, InputAddon,
+ * Checkbox, Radio, Switch.
+ */
+
+.kody-field {
+	display: grid;
+	gap: 0.45rem;
+	min-width: 0;
+	align-content: start;
+}
+
+.kody-field-label {
+	font-size: 0.92rem;
+	font-weight: 600;
+	color: var(--color-text);
+}
+
+.kody-field-label-row {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: var(--spacing-md);
+}
+
+.kody-field-description {
+	margin: 0;
+	font-size: 0.92rem;
+	color: var(--color-text-muted);
+}
+
+.kody-field-error {
+	margin: 0;
+	font-size: 0.92rem;
+	color: var(--color-danger);
+}
+
+/* Shared bordered field control look */
+.kody-control {
+	--kody-ctrl-font: 1rem;
+	--kody-ctrl-line-height: 1.2;
+	--kody-ctrl-pad-y: 0.85rem;
+	--kody-ctrl-pad-x: 1.05rem;
+	--kody-ctrl-radius: 0.625rem;
+	--kody-ctrl-squircle-radius: 1.125rem;
+
+	font: 400 var(--control-font-size, var(--kody-ctrl-font)) /
+		var(--control-line-height, var(--kody-ctrl-line-height)) var(--font-body);
+	color: var(--color-text);
+	background-color: var(--color-surface);
+	border: 1px solid var(--color-field-border);
+	border-radius: var(--kody-ctrl-radius);
+	padding: var(--control-padding-y, var(--kody-ctrl-pad-y))
+		var(--control-padding-x, var(--kody-ctrl-pad-x));
+	min-height: var(--control-min-height, auto);
+	min-width: 0;
+	width: 100%;
+	max-width: 100%;
+	box-sizing: border-box;
+	transition: border-color 160ms var(--ease-out);
+	text-overflow: ellipsis;
+}
+
+@supports (corner-shape: squircle) {
+	.kody-control {
+		border-radius: var(--kody-ctrl-squircle-radius);
+		corner-shape: squircle;
+	}
+}
+
+.kody-control--sm {
+	--kody-ctrl-font: 0.875rem;
+	--kody-ctrl-line-height: 1.5;
+	--kody-ctrl-pad-y: 0.375rem;
+	--kody-ctrl-pad-x: 0.625rem;
+	--kody-ctrl-radius: 0.375rem;
+	--kody-ctrl-squircle-radius: 0.75rem;
+}
+
+.kody-control--canvas {
+	background-color: var(--color-background);
+}
+
+.kody-control::placeholder {
+	color: var(--color-text-muted);
+	opacity: 1;
+}
+
+.kody-control:focus {
+	border-color: var(--color-primary);
+	box-shadow: 0 0 0 3px oklch(from var(--color-primary) l c h / 0.25);
+}
+
+.kody-control[aria-invalid='true'] {
+	border-color: var(--color-danger);
+}
+
+.kody-control:disabled {
+	cursor: not-allowed;
+	opacity: 0.6;
+}
+
+/* Textarea */
+.kody-textarea {
+	resize: vertical;
+	min-height: 7rem;
+}
+
+/* Select */
+.kody-select {
+	appearance: none;
+	-webkit-appearance: none;
+	cursor: pointer;
+	padding-right: calc(var(--kody-ctrl-pad-x, 1.05rem) + 16px);
+	background-image: var(--select-caret);
+	background-repeat: no-repeat;
+	background-position: right var(--kody-ctrl-pad-x, 1.05rem) center;
+	background-size: 8px 5px;
+}
+
+/* InputGroup & InputAddon */
+.kody-input-group {
+	--kody-ctrl-pad-x: 1.05rem;
+	--kody-ctrl-radius: 0.625rem;
+	--kody-ctrl-squircle-radius: 1.125rem;
+
+	display: flex;
+	align-items: stretch;
+	min-width: 0;
+	width: 100%;
+	max-width: 100%;
+	box-sizing: border-box;
+	overflow: hidden;
+	background-color: var(--color-surface);
+	border: 1px solid var(--color-field-border);
+	border-radius: var(--kody-ctrl-radius);
+	transition: border-color 160ms var(--ease-out);
+}
+
+@supports (corner-shape: squircle) {
+	.kody-input-group {
+		border-radius: var(--kody-ctrl-squircle-radius);
+		corner-shape: squircle;
+	}
+}
+
+.kody-input-group--sm {
+	--kody-ctrl-pad-x: 0.625rem;
+	--kody-ctrl-radius: 0.375rem;
+	--kody-ctrl-squircle-radius: 0.75rem;
+}
+
+.kody-input-group--canvas {
+	background-color: var(--color-background);
+}
+
+.kody-input-group:focus-within {
+	border-color: var(--color-primary);
+	box-shadow: 0 0 0 3px oklch(from var(--color-primary) l c h / 0.25);
+}
+
+.kody-input-group:has([aria-invalid='true']) {
+	border-color: var(--color-danger);
+}
+
+.kody-input-group:has(:disabled) {
+	cursor: not-allowed;
+	opacity: 0.6;
+}
+
+.kody-input-addon {
+	display: inline-flex;
+	align-items: center;
+	flex: none;
+	min-width: 0;
+	padding-inline: var(--control-padding-x, var(--kody-ctrl-pad-x, 1.05rem));
+	border-inline-end: 1px solid var(--color-field-border);
+	background-color: var(--color-background);
+	color: var(--color-text-muted);
+	font-size: var(--font-size-sm);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.kody-input-group--canvas .kody-input-addon {
+	background-color: var(--color-surface);
+}
+
+.kody-input-group .kody-control {
+	flex: 1 1 auto;
+	width: auto;
+	border: none;
+	border-radius: 0;
+	background-color: transparent;
+}
+
+@supports (corner-shape: squircle) {
+	.kody-input-group .kody-control {
+		border-radius: 0;
+		corner-shape: round;
+	}
+}
+
+.kody-input-group .kody-control:focus {
+	box-shadow: none;
+}
+
+/* Native Checkbox & Radio */
+.kody-choice-control {
+	flex: none;
+	width: 1.125rem;
+	height: 1.125rem;
+	margin: 0;
+	accent-color: var(--color-primary);
+	cursor: pointer;
+}
+
+.kody-choice-control:disabled {
+	cursor: not-allowed;
+}
+
+/* Switch */
+.kody-switch {
+	appearance: none;
+	flex: none;
+	width: 2.75rem;
+	height: 1.55rem;
+	padding: 0;
+	border-radius: var(--radius-full);
+	border: 1px solid var(--color-border);
+	background: var(--color-surface);
+	position: relative;
+	cursor: pointer;
+	transition:
+		background-color 120ms ease,
+		border-color 120ms ease;
+}
+
+.kody-switch::after {
+	content: '';
+	position: absolute;
+	top: 0.15rem;
+	left: 0.15rem;
+	width: 1.15rem;
+	height: 1.15rem;
+	border-radius: var(--radius-full);
+	background: var(--color-text-muted);
+	transition:
+		transform 120ms ease,
+		background-color 120ms ease;
+}
+
+.kody-switch[aria-checked='true'] {
+	background: var(--color-primary-soft);
+	border-color: var(--color-primary);
+}
+
+.kody-switch[aria-checked='true']::after {
+	transform: translateX(1.15rem);
+	background: var(--color-primary);
+}
+
+.kody-switch[aria-checked='mixed'] {
+	border-color: var(--color-primary);
+	background: linear-gradient(
+		to right,
+		var(--color-primary-soft) 50%,
+		var(--color-surface) 50%
+	);
+}
+
+.kody-switch[aria-checked='mixed']::after {
+	transform: translateX(0.575rem);
+	background: var(--color-primary);
+}
+
+.kody-switch:disabled {
+	opacity: 0.55;
+	cursor: not-allowed;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.kody-switch,
+	.kody-switch::after {
+		transition: none;
+	}
+}

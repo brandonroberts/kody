@@ -1,0 +1,57 @@
+{
+	"compilerOptions": {
+		"target": "ES2022",
+		"module": "ESNext",
+		"moduleResolution": "bundler",
+		"lib": ["ES2023", "DOM", "DOM.Iterable"],
+		"strict": true,
+		"noImplicitOverride": true,
+		"noPropertyAccessFromIndexSignature": false,
+		"noImplicitReturns": true,
+		"noFallthroughCasesInSwitch": true,
+		"skipLibCheck": true,
+		"experimentalDecorators": true,
+		"useDefineForClassFields": false,
+		"rewriteRelativeImportExtensions": true,
+		"isolatedModules": true,
+		"moduleDetection": "force",
+		"types": ["vite/client"],
+		"paths": {
+			"#angular/*": ["./angular/*"],
+			"#app/*": ["./src/app/*"],
+			"#client/*": ["./client/*"],
+			"#universal/*": ["./universal/*"],
+			"#worker/*": ["./src/*"],
+			"#mcp/*": ["./src/mcp/*"]
+		}
+	},
+	"angularCompilerOptions": {
+		"enableI18nLegacyMessageIdFormat": false,
+		"strictInjectionParameters": true,
+		"strictInputAccessModifiers": true,
+		"strictTemplates": true
+	},
+	"include": [
+		"./client/types/kody-app-commit-sha.d.ts",
+		"./angular/zod-jitless.ts",
+		"./angular/main.ts",
+		"./angular/main.server.ts",
+		"./angular/app.component.ts",
+		"./angular/app.routes.ts",
+		"./angular/app.config.ts",
+		"./angular/app.config.server.ts",
+		"./angular/components/**/*.ts",
+		"./angular/core/**/*.ts",
+		"./angular/commands/**/*.ts",
+		"./angular/pages/**/*.ts",
+		"./angular/routes/**/*.ts"
+	],
+	"exclude": [
+		"./angular/server.ts",
+		"./angular/http-entry.ts",
+		"./angular/server/**/*.ts",
+		"./angular/http-routes/**/*.ts",
+		"./angular/**/*.test.ts",
+		"./angular/**/*.spec.ts"
+	]
+}

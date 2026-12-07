@@ -30,6 +30,10 @@ export const sharedProjectConfig = {
 	resolve: {
 		alias: [
 			{
+				find: /^#angular\//,
+				replacement: `${resolve(rootDir, 'packages/worker/angular')}/`,
+			},
+			{
 				find: /^#app\//,
 				replacement: `${resolve(rootDir, 'packages/worker/src/app')}/`,
 			},
@@ -53,6 +57,10 @@ export const sharedProjectConfig = {
 	},
 	oxc: {
 		target: 'es2023',
+		decorator: {
+			legacy: true,
+			emitDecoratorMetadata: true,
+		},
 		jsx: {
 			runtime: 'automatic',
 			importSource: '@emotion/react',
