@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { isBlackFridayActive } from '../../packages/worker/start/campaigns/black-friday-2026/offer.ts'
+import { isBlackFridayActive } from '../../packages/worker/src/billing/campaigns/black-friday-2026/offer.ts'
 import { expect, test, waitForClientHydration } from '../playwright-utils.ts'
 
 test('a checkout link asks for sign-in, then sends the owner to Stripe with the sale applied', async ({

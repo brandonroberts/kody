@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { seedStableUserIdFromEmail } from '../tools/seed-sql.ts'
 import { executeE2eD1Command } from './d1-utils.ts'
 import { expect, test, waitForClientHydration } from './playwright-utils.ts'
+import { decodeRpcId } from './server-function-requests.ts'
 
 test('Connected apps loads each panel and revoke options when needed', async ({
 	page,
@@ -19,12 +20,8 @@ test('Connected apps loads each panel and revoke options when needed', async ({
 	let revokeOptionReads = 0
 	page.on('request', (request) => {
 		const url = new URL(request.url())
-		const prefix = '/_serverFn/'
-		if (!url.pathname.startsWith(prefix)) return
-		const name = Buffer.from(
-			url.pathname.slice(prefix.length),
-			'base64url',
-		).toString()
+		const name = decodeRpcId(url)
+		if (!name) return
 		if (name.includes('loadConnectedAppsSection'))
 			sectionReads.push(decodeURIComponent(url.search))
 		if (name.includes('loadConnectedAppRevokeOptions')) revokeOptionReads++

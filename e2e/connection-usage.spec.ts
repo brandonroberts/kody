@@ -6,6 +6,7 @@ import {
 	test,
 	waitForClientHydration,
 } from './playwright-utils.ts'
+import { isRpcAction } from './server-function-requests.ts'
 
 function sqlString(value: string) {
 	return `'${value.replaceAll("'", "''")}'`
@@ -81,16 +82,9 @@ INSERT INTO usage_connection_daily (
 
 	const agentNamesGate = createRequestGate()
 	const agentNamesRequested = createRequestGate()
-	const isAgentsList = (url: URL) => {
-		const prefix = '/_serverFn/'
-		return (
-			url.pathname.startsWith(prefix) &&
-			Buffer.from(url.pathname.slice(prefix.length), 'base64url')
-				.toString()
-				.includes('loadConnectionsPage') &&
-			decodeURIComponent(url.search).includes('"list"')
-		)
-	}
+	const isAgentsList = (url: URL) =>
+		isRpcAction(url, 'loadConnectionsPage') &&
+		decodeURIComponent(url.search).includes('"list"')
 	const agentNamesFinished = createRequestGate()
 	await page.route(isAgentsList, async (route) => {
 		agentNamesRequested.resolve()

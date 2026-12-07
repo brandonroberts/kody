@@ -7,14 +7,10 @@ import {
 	waitForClientHydration,
 } from './playwright-utils.ts'
 
+import { isRpcAction } from './server-function-requests.ts'
+
 function isServerFunction(url: string, name: string) {
-	const path = new URL(url).pathname
-	return (
-		path.startsWith('/_serverFn/') &&
-		Buffer.from(path.slice('/_serverFn/'.length), 'base64url')
-			.toString()
-			.includes(name)
-	)
+	return isRpcAction(url, name)
 }
 
 function sqlString(value: string) {

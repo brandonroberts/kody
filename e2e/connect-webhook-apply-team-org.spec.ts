@@ -90,7 +90,7 @@ async function openApproval(page: Page, path: string) {
  */
 async function forgeDecision(page: Page, replacements: Record<string, string>) {
 	const forged = new Set<string>()
-	await page.route('**/_serverFn/**', async (route) => {
+	await page.route('**/_rpc/**', async (route) => {
 		if (
 			route.request().method() !== 'POST' ||
 			!route.request().postData()?.includes('fingerprint')
@@ -204,7 +204,7 @@ INSERT INTO org_memberships (org_id, user_id, role, created_at) VALUES
 		const response = page.waitForResponse(
 			(candidate) =>
 				candidate.request().method() === 'POST' &&
-				new URL(candidate.url()).pathname.startsWith('/_serverFn/') &&
+				new URL(candidate.url()).pathname.startsWith('/_rpc/') &&
 				(candidate.request().postData()?.includes('fingerprint') ?? false),
 		)
 		await button.click()

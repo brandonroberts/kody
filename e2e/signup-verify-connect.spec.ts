@@ -153,7 +153,7 @@ test('a new user signs up, verifies email from the message, and reaches MCP conn
 		const token = verificationUrl.searchParams.get('token')!
 		const redirectTo = verificationUrl.searchParams.get('redirectTo')
 		let checkedHead = false
-		await page.route('**/_serverFn/**', async (route) => {
+		await page.route('**/_rpc/**', async (route) => {
 			const request = route.request()
 			if (!requestHasDataFields(request, { token, redirectTo }))
 				return route.fallback()

@@ -324,11 +324,13 @@ export async function startBuiltWorkerdServer(options: {
 		})
 	}
 
+	const getExited = () => exited
 	const deadline = Date.now() + timeoutMs
 	while (Date.now() < deadline) {
-		if (exited) {
+		const exitInfo = getExited()
+		if (exitInfo) {
 			throw new Error(
-				`Local workerd exited before becoming ready (code=${exited.code}, signal=${exited.signal}). Logs:\n${output.slice(-2000)}`,
+				`Local workerd exited before becoming ready (code=${exitInfo.code}, signal=${exitInfo.signal}). Logs:\n${output.slice(-2000)}`,
 			)
 		}
 		try {

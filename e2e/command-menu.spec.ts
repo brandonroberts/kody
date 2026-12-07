@@ -5,6 +5,7 @@ import {
 	waitForClientHydration,
 } from './playwright-utils.ts'
 import { saveKeyThroughUi } from './account-fixtures.ts'
+import { isRpcAction } from './server-function-requests.ts'
 
 const mod = process.platform === 'darwin' ? 'Meta' : 'Control'
 
@@ -85,15 +86,7 @@ test('resource search finds a saved credential without exposing its value', asyn
 	await login({ email: user.email, password: user.password, mode: 'login' })
 	const value = `sk-command-private-${Date.now()}`
 	const refresh = createRequestGate()
-	const isCredentialRead = (url: URL) => {
-		const prefix = '/_serverFn/'
-		return (
-			url.pathname.startsWith(prefix) &&
-			Buffer.from(url.pathname.slice(prefix.length), 'base64url')
-				.toString()
-				.includes('loadCredentialsPage')
-		)
-	}
+	const isCredentialRead = (url: URL) => isRpcAction(url, 'loadCredentialsPage')
 	await page.route(isCredentialRead, async (route) => {
 		await refresh.promise
 		await route.continue()

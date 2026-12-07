@@ -146,7 +146,7 @@ test('private package source and settings stay isolated across owner, granted gu
 		// arrives, instead of blanking the preview behind a loading indicator.
 		let releaseFile = () => {}
 		const fileHeld = new Promise<void>((resolve) => (releaseFile = resolve))
-		await page.route('**/_serverFn/**', async (route) => {
+		await page.route('**/_rpc/**', async (route) => {
 			await fileHeld
 			await route.continue()
 		})
@@ -172,7 +172,7 @@ test('private package source and settings stay isolated across owner, granted gu
 		await expect(page.getByTestId('package-files-markdown')).toContainText(
 			marker,
 		)
-		await page.unroute('**/_serverFn/**')
+		await page.unroute('**/_rpc/**')
 		await page.getByRole('link', { name: 'Settings', exact: true }).click()
 		await expect(page.getByTestId('package-owner-details')).toBeVisible()
 		await expect(page.locator('html')).toHaveAttribute(

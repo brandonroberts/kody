@@ -1,73 +1,125 @@
 const assert = require('node:assert/strict')
-const { build } = require('esbuild')
 const { mkdirSync, readFileSync } = require('node:fs')
 const { chromium, expect } = require('@playwright/test')
 const { resolve } = require('node:path')
+const { pathToFileURL } = require('node:url')
 
 // Browser-level component test. Native actions and server functions are fixtures;
 // controller and authenticated server mutation tests cover those boundaries.
 async function smoke() {
 	const root = resolve(__dirname, '../../..')
 	mkdirSync(resolve(root, 'artifacts'), { recursive: true })
-	const bundled = await build({
-		stdin: {
-			contents: `
-import React from 'react';
-import {createRoot} from 'react-dom/client';
-import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {DesktopExecutionProvider} from './packages/worker/start/components/desktop-execution.tsx';
-import {DesktopMachinePanel} from './packages/worker/start/components/desktop-machine-panel.tsx';
-const client = new QueryClient({defaultOptions:{queries:{retry:false}}});
-window.refreshFixture = () => client.invalidateQueries();
-createRoot(document.getElementById('root')).render(<QueryClientProvider client={client}><DesktopExecutionProvider actorKey="jane" username="jane" orgSlug="jane" pathname="/@jane"><DesktopMachinePanel orgSlug={window.fixture.panelOrg ?? null}/></DesktopExecutionProvider></QueryClientProvider>);
+	const { buildAngularHarness } = await import(
+		pathToFileURL(resolve(root, 'e2e/angular-harness.ts')).href
+	)
+	const bundled = await buildAngularHarness({
+		entrySource: `
+import { Component, provideZonelessChangeDetection } from '@angular/core'
+import { bootstrapApplication } from '@angular/platform-browser'
+import {
+	provideTanStackQuery,
+	QueryClient,
+	withNoQueryHydration,
+} from '@tanstack/angular-query'
+import {
+	DESKTOP_EXECUTION_API,
+	KodyDesktopExecutionProviderComponent,
+	type DesktopExecutionApi,
+} from '#angular/components/desktop-execution.component.ts'
+import { KodyDesktopMachinePanelComponent } from '#angular/components/desktop-machine-panel.component.ts'
+
+declare global {
+	interface Window {
+		fixture: {
+			panelOrg?: string | null
+			needsOnboarding: boolean
+			puts: Array<unknown>
+			loads: Array<string>
+			daemonActions: Array<string>
+			failChain?: boolean
+			setup: {
+				enabled: boolean
+				orgSlug: string
+				personalOrg: boolean
+				contexts: Array<{ id: string } & Record<string, unknown>>
+				chain: { entries: Array<unknown>; strict: boolean }
+			}
+		}
+		refreshFixture: () => Promise<void>
+	}
+}
+
+const queryClient = new QueryClient({
+	defaultOptions: { queries: { retry: false } },
+})
+window.refreshFixture = () => queryClient.invalidateQueries()
+
+const fixtureApi: DesktopExecutionApi = {
+	setExperiment: async () => {},
+	loadOnboarding: async () => ({
+		payload: { needsOnboarding: window.fixture.needsOnboarding },
+	}),
+	loadExecutionContextsPage: async (input) => {
+		window.fixture.loads.push(input.orgSlug)
+		const setup = window.fixture.setup
+		return {
+			payload: {
+				...setup,
+				selected:
+					setup.contexts.find((context) => context.id === input.contextId) ??
+					null,
+			} as never,
+		}
+	},
+	runExecutionContextDaemonAction: async (input) => {
+		window.fixture.daemonActions.push(input.action)
+		return {
+			ok: true,
+			message: null,
+			lines: input.action === 'logs' ? ['runner ready'] : null,
+		}
+	},
+	putDesktopExecutionFirst: async (input) => {
+		window.fixture.puts.push(input)
+		if (window.fixture.failChain) {
+			window.fixture.failChain = false
+			throw new Error('Your chain changed. Try again.')
+		}
+	},
+}
+
+@Component({
+	selector: 'app-root',
+	imports: [
+		KodyDesktopExecutionProviderComponent,
+		KodyDesktopMachinePanelComponent,
+	],
+	template: \`
+		<kody-desktop-execution-provider
+			actorKey="jane"
+			username="jane"
+			orgSlug="jane"
+			pathname="/@jane"
+		>
+			<kody-desktop-machine-panel [orgSlug]="panelOrg" />
+		</kody-desktop-execution-provider>
+	\`,
+})
+class DesktopSmokeFixtureComponent {
+	protected readonly panelOrg = window.fixture.panelOrg ?? null
+}
+
+bootstrapApplication(DesktopSmokeFixtureComponent, {
+	providers: [
+		provideZonelessChangeDetection(),
+		provideTanStackQuery(() => queryClient, withNoQueryHydration()),
+		{ provide: DESKTOP_EXECUTION_API, useValue: fixtureApi },
+	],
+}).catch((err) => {
+	console.error('bootstrapApplication failed:', err)
+	throw err
+})
 `,
-			resolveDir: root,
-			loader: 'tsx',
-		},
-		bundle: true,
-		write: false,
-		format: 'iife',
-		platform: 'browser',
-		jsx: 'automatic',
-		define: { 'process.env.NODE_ENV': '"production"' },
-		plugins: [
-			{
-				name: 'machine-boundary-fixtures',
-				setup(build) {
-					build.onResolve(
-						{ filter: /^@tanstack\/react-(start|router)$/ },
-						(args) => ({ path: args.path, namespace: 'fixture' }),
-					)
-					build.onResolve({ filter: /^#start\/server\// }, (args) => ({
-						path: args.path,
-						namespace: 'fixture',
-					}))
-					build.onResolve({ filter: /onboarding-query\.ts$/ }, () => ({
-						path: 'onboarding',
-						namespace: 'fixture',
-					}))
-					build.onResolve({ filter: /^#universal\// }, (args) => ({
-						path: resolve(
-							root,
-							'packages/worker/universal',
-							args.path.slice('#universal/'.length),
-						),
-					}))
-					build.onLoad({ filter: /.*/, namespace: 'fixture' }, (args) => ({
-						contents:
-							args.path === '@tanstack/react-start'
-								? 'export const useServerFn = fn => fn;'
-								: args.path === '@tanstack/react-router'
-									? 'export const useRouter = () => ({invalidate: async()=>{}}); export const createLink = (Component) => Component; export const useRouterState = ({ select }) => select({ location: { pathname: "/@jane", search: "", hash: "" } });'
-									: args.path === 'onboarding'
-										? 'export const onboardingQuery = () => ({queryKey:["onboarding"],queryFn:async()=>({payload:{needsOnboarding:window.fixture.needsOnboarding}})});'
-										: args.path.endsWith('experiment-opt-in')
-											? 'export const setExperiment = async()=>{};'
-											: 'export const loadExecutionContextsPage = async(input)=>{window.fixture.loads.push(input.data.orgSlug); const setup=window.fixture.setup; return {payload:{...setup,selected:setup.contexts.find((context)=>context.id===input.data.contextId)??null}}}; export const runExecutionContextDaemonAction = async(input)=>{window.fixture.daemonActions.push(input.data.action); return {ok:true,message:null,lines:input.data.action==="logs"?["runner ready"]:null}}; export const putDesktopExecutionFirst = async(input)=>{window.fixture.puts.push(input.data); if(window.fixture.failChain){window.fixture.failChain=false;throw new Error("Your chain changed. Try again.")}};',
-					}))
-				},
-			},
-		],
 	})
 	const browser = await chromium.launch({ headless: true })
 	try {
@@ -75,11 +127,21 @@ createRoot(document.getElementById('root')).render(<QueryClientProvider client={
 			viewport: { width: 1000, height: 800 },
 		})
 		const errors = []
-		page.on('pageerror', (error) => errors.push(error.message))
-		const styles = readFileSync(
-			resolve(root, 'packages/worker/public/styles.css'),
-			'utf8',
-		)
+		page.on('pageerror', (error) => {
+			errors.push(error.message)
+			console.error('[pageerror]', error.message)
+		})
+		page.on('console', (msg) => {
+			if (msg.type() === 'error') console.error('[console.error]', msg.text())
+		})
+		const styles = [
+			readFileSync(resolve(root, 'packages/worker/public/styles.css'), 'utf8'),
+			readFileSync(
+				resolve(root, 'packages/worker/angular/styles/primitives.css'),
+				'utf8',
+			),
+			bundled.css,
+		].join('\n')
 		async function mount(
 			native,
 			needsOnboarding = false,
@@ -87,9 +149,10 @@ createRoot(document.getElementById('root')).render(<QueryClientProvider client={
 			existing = false,
 			teamOrg = null,
 			teamHasRegistration = true,
+			beforeBoot = null,
 		) {
 			await page.goto('about:blank')
-			await page.setContent('<div id="root"></div>')
+			await page.setContent('<app-root></app-root>')
 			await page.addStyleTag({ content: styles })
 			await page.evaluate(
 				({
@@ -272,7 +335,8 @@ createRoot(document.getElementById('root')).render(<QueryClientProvider client={
 					teamHasRegistration,
 				},
 			)
-			await page.addScriptTag({ content: bundled.outputFiles[0].text })
+			if (beforeBoot) await page.evaluate(beforeBoot)
+			await page.addScriptTag({ content: bundled.js })
 		}
 		const stage = (id) =>
 			page.getByTestId('desktop-setup-stages').locator(`[data-stage="${id}"]`)
@@ -742,8 +806,7 @@ createRoot(document.getElementById('root')).render(<QueryClientProvider client={
 		assert.equal(await page.evaluate(() => window.fixture.registers), 1)
 		// Registered + running but missing from the personal chain must not skip
 		// putFirst on resume (failed chain put / dismissed wizard).
-		await mount(true)
-		await page.evaluate(() => {
+		await mount(true, false, false, false, null, true, () => {
 			Object.assign(window.fixture.state, {
 				contextId: 'ec_mac',
 				hasSetup: true,
@@ -755,7 +818,6 @@ createRoot(document.getElementById('root')).render(<QueryClientProvider client={
 			window.fixture.puts = []
 			window.fixture.starts = 0
 		})
-		await page.evaluate(() => window.refreshFixture())
 		await page
 			.getByRole('button', { name: 'More actions for this machine' })
 			.click()
@@ -781,8 +843,7 @@ createRoot(document.getElementById('root')).render(<QueryClientProvider client={
 			{ orgSlug: 'jane', username: 'jane', contextId: 'ec_mac' },
 		])
 		// Registered + in chain but runner down must start before success.
-		await mount(true)
-		await page.evaluate(() => {
+		await mount(true, false, false, false, null, true, () => {
 			Object.assign(window.fixture.state, {
 				contextId: 'ec_mac',
 				hasSetup: true,
@@ -803,7 +864,6 @@ createRoot(document.getElementById('root')).render(<QueryClientProvider client={
 				return start()
 			}
 		})
-		await page.evaluate(() => window.refreshFixture())
 		await page
 			.getByRole('button', { name: 'More actions for this machine' })
 			.click()

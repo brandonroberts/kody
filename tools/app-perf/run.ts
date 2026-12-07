@@ -196,6 +196,14 @@ async function compare(argv: Array<string>) {
 }
 
 export function requestLabel(url: URL) {
+	const rpcPrefix = '/_rpc/'
+	if (url.pathname.startsWith(rpcPrefix)) {
+		try {
+			return `rpc:${decodeURIComponent(url.pathname.slice(rpcPrefix.length))}`
+		} catch {
+			return url.pathname.slice(0, 60)
+		}
+	}
 	const prefix = '/_serverFn/'
 	if (!url.pathname.startsWith(prefix)) return url.pathname
 	try {
@@ -332,7 +340,8 @@ async function nav(options: Options, argv: Array<string>) {
 				const url = new URL(request.url())
 				if (
 					url.origin !== options.origin ||
-					!url.pathname.startsWith('/_serverFn/')
+					(!url.pathname.startsWith('/_rpc/') &&
+						!url.pathname.startsWith('/_serverFn/'))
 				)
 					return
 				responses.set(request, {
@@ -578,12 +587,16 @@ async function bundle(argv: Array<string>) {
 		sources.set(name, await readFile(path.join(values.assets, name), 'utf8'))
 	}
 	const graph = buildChunkGraph(sources)
-	const entry = [...sources]
+	const mainEntries = [...sources]
+		.filter(([name]) => name.startsWith('main-'))
+		.sort((a, b) => b[1].length - a[1].length)
+	const indexEntries = [...sources]
 		.filter(([name]) => name.startsWith('index-'))
-		.sort((a, b) => b[1].length - a[1].length)[0]?.[0]
+		.sort((a, b) => b[1].length - a[1].length)
+	const entry = (mainEntries[0] ?? indexEntries[0])?.[0]
 	if (!entry)
 		throw new Error(
-			`No index-*.js entry in ${values.assets}. Run npm run build.`,
+			`No main-*.js or index-*.js entry in ${values.assets}. Run npm run build.`,
 		)
 	const kb = (bytes: number) => (bytes / 1024).toFixed(1).padStart(7)
 	const largest = (chunks: Iterable<string>, count: number) =>

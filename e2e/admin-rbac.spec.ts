@@ -2,6 +2,7 @@ import { quoteSqlString } from '@kody-internal/shared/sql-literals.ts'
 import { executeE2eD1Command } from './d1-utils.ts'
 import { saveKeyThroughUi } from './account-fixtures.ts'
 import { expect, test, waitForClientHydration } from './playwright-utils.ts'
+import { isRpcAction } from './server-function-requests.ts'
 
 test('admin RBAC controls access, role assignment, and privacy boundaries', async ({
 	page,
@@ -141,13 +142,7 @@ test('starter package choices load only when the admin opens the picker', async 
 		await login({ email: admin.email, password: admin.password, mode: 'login' })
 		const choicesRequests: Array<string> = []
 		page.on('request', (call) => {
-			const [, id] = new URL(call.url()).pathname.split('/_serverFn/')
-			if (
-				id &&
-				Buffer.from(id, 'base64url')
-					.toString()
-					.includes('loadAdminStarterCandidateChoices_')
-			) {
+			if (isRpcAction(call.url(), 'loadAdminStarterCandidateChoices')) {
 				choicesRequests.push(call.url())
 			}
 		})

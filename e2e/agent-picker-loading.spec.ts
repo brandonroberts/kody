@@ -4,6 +4,7 @@ import {
 	test,
 	waitForClientHydration,
 } from './playwright-utils.ts'
+import { isRpcAction } from './server-function-requests.ts'
 
 test('the agent picker works while connection badges are loading', async ({
 	page,
@@ -14,16 +15,9 @@ test('the agent picker works while connection badges are loading', async ({
 	await login({ ...user, mode: 'login' })
 	const gate = createRequestGate()
 	const requested = createRequestGate()
-	const isConnectionsList = (url: URL) => {
-		const prefix = '/_serverFn/'
-		return (
-			url.pathname.startsWith(prefix) &&
-			Buffer.from(url.pathname.slice(prefix.length), 'base64url')
-				.toString()
-				.includes('loadConnectionsPage') &&
-			decodeURIComponent(url.search).includes('"list"')
-		)
-	}
+	const isConnectionsList = (url: URL) =>
+		isRpcAction(url, 'loadConnectionsPage') &&
+		decodeURIComponent(url.search).includes('"list"')
 	await page.route(isConnectionsList, async (route) => {
 		requested.resolve()
 		await gate.promise

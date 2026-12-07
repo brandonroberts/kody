@@ -49,7 +49,7 @@ test('switching workspace files keeps the previous file readable while the next 
 
 	let release = () => {}
 	const held = new Promise<void>((resolve) => (release = resolve))
-	await page.route('**/_serverFn/**', async (route) => {
+	await page.route('**/_rpc/**', async (route) => {
 		await held
 		await route.continue()
 	})
@@ -67,5 +67,5 @@ test('switching workspace files keeps the previous file readable while the next 
 	await expect(page.getByText('Arrives later.')).toBeVisible()
 	await expect(stale).toHaveCount(0)
 	await expect(page.getByText('Kept on screen.')).toHaveCount(0)
-	await page.unroute('**/_serverFn/**')
+	await page.unroute('**/_rpc/**')
 })

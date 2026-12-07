@@ -47,7 +47,7 @@ test('skills search, sorting, page size and view keep the mounted table and scro
 	const check = await watchControl(page, search)
 	const reads: Array<string> = []
 	page.on('request', (request) => {
-		if (request.url().includes('/_serverFn/')) reads.push(request.url())
+		if (request.url().includes('/_rpc/')) reads.push(request.url())
 	})
 	await search.fill('example')
 	await expect(page).toHaveURL(/q=example/)
@@ -111,19 +111,28 @@ test('admin feedback and system inbox filters retain controls during slow reads'
 		})
 		const check = await watchControl(page, control)
 		const requests: Array<string> = []
-		await page.route('**/_serverFn/**', async (route) => {
+		await page.route('**/_rpc/**', async (route) => {
 			requests.push(decodeURIComponent(route.request().url()))
 			await new Promise((resolve) => setTimeout(resolve, 500))
 			await route.continue()
 		})
-		await control.click()
-		await page
-			.getByRole('option', { name: scenario.option, exact: true })
-			.click()
+		const isNativeSelect = await control.evaluate(
+			(el) => el.tagName === 'SELECT',
+		)
+		if (isNativeSelect) {
+			await control.selectOption({ label: scenario.option })
+		} else {
+			await control.click()
+			await page
+				.getByRole('option', { name: scenario.option, exact: true })
+				.click()
+		}
 		await expect(page).toHaveURL(new RegExp(scenario.query))
 		await check()
 		await expect.poll(() => requests.join('\n')).toContain(scenario.value)
-		await expect(control).toHaveValue(scenario.option)
+		await expect(control).toHaveValue(
+			isNativeSelect ? scenario.value : scenario.option,
+		)
 		await page.unrouteAll({ behavior: 'wait' })
 		await check()
 	}

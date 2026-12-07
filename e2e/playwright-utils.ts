@@ -101,7 +101,7 @@ export const test = base.extend<{
 			const diagnostics: Array<string> = []
 			const documents = new Set<string>()
 			const hydrationError =
-				/hydrat|server.rendered HTML|did not match|matching .* in|extra attributes from the server|minified (?:react|redact) error #(418|419|421|422|423|425)\b/i
+				/hydrat|server.rendered HTML|did not match|matching .* in|extra attributes from the server|NG050[0-7]\b|minified (?:react|redact) error #(418|419|421|422|423|425)\b/i
 			const watch = (page: Page) => {
 				page.on('console', (message) => {
 					if (

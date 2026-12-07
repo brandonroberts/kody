@@ -56,7 +56,7 @@ test('revoking the same user admin role blocks a warm cached revisit', async ({
 		).toHaveValue('admin')
 		const roleChangeResponse = operatorPage.waitForResponse(
 			(response) =>
-				new URL(response.url()).pathname.startsWith('/_serverFn/') &&
+				new URL(response.url()).pathname.startsWith('/_rpc/') &&
 				response.request().method() === 'POST' &&
 				response.request().postData()?.includes('stableUserId') === true &&
 				response.request().postData()?.includes('admin') === true,

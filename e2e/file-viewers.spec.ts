@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
-import { build } from 'esbuild'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { buildAngularHarness } from './angular-harness.ts'
 import { buildOfficeViewerAssets } from '../tools/vite-office-viewers.ts'
 import {
 	officePreviewHtml,
@@ -11,8 +11,15 @@ import {
 	parseFileRange,
 	fileAssetPolicy,
 } from '../packages/worker/universal/file-assets.ts'
+
+const styles = [
+	readFileSync('packages/worker/public/styles.css', 'utf8'),
+	readFileSync('packages/worker/angular/styles/primitives.css', 'utf8'),
+].join('\n')
+
 let assets: Awaited<ReturnType<typeof buildOfficeViewerAssets>>
 let app: string
+let appCss: string
 const formats = {
 	docx: [
 		'launch.docx',
@@ -38,41 +45,52 @@ test.beforeAll(async () => {
 	const manifest = Object.fromEntries(
 		[...assets].map(([kind, asset]) => [kind, '/' + asset.name]),
 	)
-	const result = await build({
-		stdin: {
-			contents: `import React from'react';import{createRoot}from'react-dom/client';import{FileViewer}from'./packages/worker/start/pages/file-viewers/file-viewer.tsx';const formats=${JSON.stringify(formats)};const format=new URL(location.href).searchParams.get('kind')||'image';const[name,mediaType]=formats[format];createRoot(document.getElementById('root')).render(<FileViewer orgSlug="viewer" fileId="00000000-0000-4000-8000-000000000001" revisionId="00000000-0000-4000-8000-000000000002" name={name} mediaType={mediaType}/>);`,
-			resolveDir: process.cwd(),
-			loader: 'tsx',
-		},
-		bundle: true,
-		write: false,
-		metafile: true,
-		format: 'iife',
-		platform: 'browser',
-		jsx: 'automatic',
-		jsxImportSource: '@emotion/react',
-		alias: { '#universal': resolve('packages/worker/universal') },
-		define: { 'process.env.NODE_ENV': '"production"' },
-		plugins: [
+	const bundle = await buildAngularHarness({
+		entrySource: `
+import { Component, provideZonelessChangeDetection } from '@angular/core'
+import { bootstrapApplication } from '@angular/platform-browser'
+import { FileViewerHostComponent } from '#angular/pages/files/viewers/file-viewer-host.component.ts'
+
+const formats = ${JSON.stringify(formats)} as const
+type FormatKey = keyof typeof formats
+const rawKind = new URL(location.href).searchParams.get('kind') || 'image'
+const kind: FormatKey = rawKind in formats ? (rawKind as FormatKey) : 'image'
+const [fileName, fileMediaType] = formats[kind]
+
+@Component({
+	selector: 'app-root',
+	imports: [FileViewerHostComponent],
+	template: \`
+		<kody-file-viewer-host
+			orgSlug="viewer"
+			fileId="00000000-0000-4000-8000-000000000001"
+			revisionId="00000000-0000-4000-8000-000000000002"
+			[name]="name"
+			[mediaType]="mediaType"
+		/>
+	\`,
+})
+class FixtureComponent {
+	protected readonly name = fileName
+	protected readonly mediaType = fileMediaType
+}
+
+void bootstrapApplication(FixtureComponent, {
+	providers: [provideZonelessChangeDetection()],
+})
+`,
+		stubs: [
 			{
-				name: 'office-manifest',
-				setup(builder) {
-					builder.onResolve(
-						{ filter: /^virtual:kody-office-viewers$/ },
-						() => ({ path: 'manifest', namespace: 'office' }),
-					)
-					builder.onLoad({ filter: /.*/, namespace: 'office' }, () => ({
-						contents: 'export default ' + JSON.stringify(manifest),
-						loader: 'js',
-					}))
-				},
+				filter: /^virtual:kody-office-viewers$/,
+				code: `export default ${JSON.stringify(manifest)};`,
 			},
 		],
 	})
-	app = result.outputFiles[0]!.text
+	app = bundle.js
+	appCss = bundle.css
 	// Office engines are separate assets, never imports of the viewer shell.
 	expect(
-		Object.keys(result.metafile!.inputs).some((input) =>
+		bundle.moduleIds.some((input) =>
 			/node_modules\/(jszip|read-excel-file)\//.test(input),
 		),
 	).toBe(false)
@@ -142,7 +160,7 @@ for (const kind of Object.keys(formats) as Array<keyof typeof formats>)
 			}
 			return route.fulfill({
 				contentType: 'text/html',
-				body: '<html><head><style>html,body,#root{margin:0;height:100%;font:14px system-ui}#root{display:flex;flex-direction:column}</style></head><body><div id="root"></div><script src="/app.js"></script></body></html>',
+				body: `<html><head><style>${styles}${appCss}html,body,app-root{margin:0;height:100%;font:14px system-ui}app-root{display:flex;flex-direction:column}</style></head><body><app-root></app-root><script src="/app.js"></script></body></html>`,
 			})
 		})
 		await page.goto('https://viewers.test/?kind=' + kind)

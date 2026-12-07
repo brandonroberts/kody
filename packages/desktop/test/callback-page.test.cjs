@@ -45,7 +45,7 @@ test('success and error pages say what happened and what to do next', () => {
 
 test('the inlined Kody mark matches the website mark', () => {
 	const source = readFileSync(
-		join(__dirname, '../../worker/start/brand/kody-mark-path.ts'),
+		join(__dirname, '../../worker/angular/components/kody-mark-path.ts'),
 		'utf8',
 	)
 	const read = (name) =>

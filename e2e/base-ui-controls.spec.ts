@@ -1,50 +1,56 @@
 import { expect, test } from '@playwright/test'
-import { build } from 'esbuild'
-import { resolve } from 'node:path'
+import { buildAngularHarness, readAngularAppStyles } from './angular-harness.ts'
+
+const styles = readAngularAppStyles()
 
 test('preview tooltips keep keyboard focus and alert dialogs require explicit dismissal', async ({
 	page,
 }) => {
-	const bundle = await build({
-		stdin: {
-			loader: 'tsx',
-			resolveDir: process.cwd(),
-			contents: `
-import React, { useState } from 'react'
-import { createRoot } from 'react-dom/client'
-import { CopyTextButton } from './packages/worker/start/components/copy-text-button.tsx'
-import { Dialog } from './packages/worker/start/components/dialog.tsx'
+	const bundle = await buildAngularHarness({
+		entrySource: `
+import { Component, provideZonelessChangeDetection, signal } from '@angular/core'
+import { bootstrapApplication } from '@angular/platform-browser'
+import { KodyCopyTextButtonComponent } from '#angular/components/copy-text-button.component.ts'
+import { KodyDialogComponent } from '#angular/components/dialog.component.ts'
 
-function Fixture() {
-	const [open, setOpen] = useState(false)
-	return <>
-		<CopyTextButton iconOnly title="" value="source" ariaLabel="Copy index.ts"
-			tooltip={{ id: 'copy-source-tooltip', text: 'Copy source' }} />
-		<button onClick={() => setOpen(true)}>Delete package</button>
-		<Dialog open={open} aria-label="Delete example" role="alertdialog" onClose={() => setOpen(false)}>
-			<button onClick={() => setOpen(false)}>Cancel</button>
-		</Dialog>
-	</>
+@Component({
+	selector: 'app-root',
+	imports: [KodyCopyTextButtonComponent, KodyDialogComponent],
+	template: \`
+		<kody-copy-text-button
+			[iconOnly]="true"
+			title=""
+			value="source"
+			ariaLabel="Copy index.ts"
+			[tooltip]="{ id: 'copy-source-tooltip', text: 'Copy source' }"
+		/>
+		<button type="button" (click)="open.set(true)">Delete package</button>
+		<kody-dialog
+			[open]="open()"
+			ariaLabel="Delete example"
+			role="alertdialog"
+			(closed)="open.set(false)"
+		>
+			<button type="button" (click)="open.set(false)">Cancel</button>
+		</kody-dialog>
+	\`,
+})
+class FixtureComponent {
+	protected readonly open = signal(false)
 }
-createRoot(document.getElementById('root')).render(<Fixture />)
+
+void bootstrapApplication(FixtureComponent, {
+	providers: [provideZonelessChangeDetection()],
+})
 `,
-		},
-		alias: {
-			'#universal': resolve('packages/worker/universal'),
-			'#client': resolve('packages/worker/client'),
-		},
-		bundle: true,
-		write: false,
-		jsx: 'automatic',
-		platform: 'browser',
 	})
 	await page.route('https://overlays.test/**', (route) =>
 		route.fulfill(
 			new URL(route.request().url()).pathname === '/app.js'
-				? { contentType: 'text/javascript', body: bundle.outputFiles[0]!.text }
+				? { contentType: 'text/javascript', body: bundle.js }
 				: {
 						contentType: 'text/html',
-						body: '<!doctype html><div id="root"></div><script src="/app.js"></script>',
+						body: `<!doctype html><head><style>${styles}${bundle.css}</style></head><body><app-root></app-root><script src="/app.js"></script></body>`,
 					},
 		),
 	)

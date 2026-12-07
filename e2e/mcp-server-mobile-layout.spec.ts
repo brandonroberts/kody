@@ -5,6 +5,7 @@ import {
 	test,
 	waitForClientHydration,
 } from './playwright-utils.ts'
+import { isRpcAction, isRpcUrl } from './server-function-requests.ts'
 
 test.use({ viewport: { width: 375, height: 812 } })
 
@@ -28,8 +29,7 @@ test('MCP server detail fits a 375px phone with every control reachable', async 
 	const statusGate = createRequestGate()
 	const statusRequest = createRequestGate()
 	const isStatusRequest = (url: URL) =>
-		url.pathname.startsWith('/_serverFn/') &&
-		decodeURIComponent(url.search).includes('includeStatus')
+		isRpcUrl(url) && decodeURIComponent(url.search).includes('includeStatus')
 	await page.route(isStatusRequest, async (route) => {
 		statusRequest.resolve()
 		await statusGate.promise
@@ -84,15 +84,7 @@ test('MCP server detail fits a 375px phone with every control reachable', async 
 
 	let pageReads = 0
 	page.on('request', (request) => {
-		const path = new URL(request.url()).pathname
-		const prefix = '/_serverFn/'
-		if (
-			path.startsWith(prefix) &&
-			Buffer.from(path.slice(prefix.length), 'base64url')
-				.toString()
-				.includes('loadMcpServersPage')
-		)
-			pageReads++
+		if (isRpcAction(request.url(), 'loadMcpServersPage')) pageReads++
 	})
 	await page.getByRole('button', { name: 'Add server', exact: true }).click()
 	await expect(page).toHaveURL(/\/mcp-servers\/new$/)

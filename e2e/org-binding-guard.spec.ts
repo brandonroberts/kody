@@ -59,7 +59,7 @@ test('an org the person cannot use is a 404 on every section, never their own da
 	await page.goto(`/@${stranger.username}/-/mcp-servers/new`)
 	await waitForClientHydration(page)
 	let forged = false
-	await page.route('**/_serverFn/**', async (route) => {
+	await page.route('**/_rpc/**', async (route) => {
 		if (
 			route.request().method() !== 'POST' ||
 			!route.request().postData()?.includes('orgSlug')

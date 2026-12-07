@@ -98,7 +98,7 @@ INSERT INTO org_memberships (org_id, user_id, role, created_at) VALUES
 		await page.goto(`/@${member.username}/-/mcp-servers/new`)
 		await waitForClientHydration(page)
 		let forged = false
-		await page.route('**/_serverFn/**', async (route) => {
+		await page.route('**/_rpc/**', async (route) => {
 			if (
 				route.request().method() !== 'POST' ||
 				!route.request().postData()?.includes('orgSlug')

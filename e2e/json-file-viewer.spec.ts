@@ -1,13 +1,18 @@
 import { test, expect } from '@playwright/test'
-import { build } from 'esbuild'
-import { resolve } from 'node:path'
 import { readFileSync } from 'node:fs'
-const styles = readFileSync('packages/worker/public/styles.css', 'utf8')
+import { buildAngularHarness } from './angular-harness.ts'
 import {
 	fileViewerKind,
 	detectFileMediaType,
 } from '../packages/worker/universal/file-viewers.ts'
-let app: string, worker: string
+
+const styles = [
+	readFileSync('packages/worker/public/styles.css', 'utf8'),
+	readFileSync('packages/worker/angular/styles/primitives.css', 'utf8'),
+].join('\n')
+
+let app: string
+let appCss: string
 const data = {
 	name: 'Launch',
 	enabled: true,
@@ -19,37 +24,38 @@ const data = {
 	html: '<img src=x onerror=alert(1)>',
 }
 test.beforeAll(async () => {
-	const shared = {
-		bundle: true,
-		write: false,
-		platform: 'browser' as const,
-		alias: { '#universal': resolve('packages/worker/universal') },
-		define: { 'process.env.NODE_ENV': '"production"' },
-	}
-	const workerBuild = await build({
-		...shared,
-		entryPoints: [
-			'packages/worker/start/pages/file-viewers/json-preview.worker.ts',
-		],
-		format: 'esm',
+	const bundle = await buildAngularHarness({
+		entrySource: `
+import { Component, provideZonelessChangeDetection } from '@angular/core'
+import { bootstrapApplication } from '@angular/platform-browser'
+import { JsonFileViewerComponent } from '#angular/pages/files/viewers/json-file-viewer.component.ts'
+
+@Component({
+	selector: 'app-root',
+	imports: [JsonFileViewerComponent],
+	template: \`
+		<kody-json-file-viewer
+			src="/asset.json"
+			downloadUrl="/asset.json?download"
+			[content]="draftContent"
+		/>
+	\`,
+})
+class FixtureComponent {
+	protected readonly draftContent = new URLSearchParams(location.search).has(
+		'draft',
+	)
+		? ' {"current":true}'
+		: undefined
+}
+
+void bootstrapApplication(FixtureComponent, {
+	providers: [provideZonelessChangeDetection()],
+})
+`,
 	})
-	worker = workerBuild.outputFiles![0]!.text
-	const appBuild = await build({
-		...shared,
-		stdin: {
-			contents: `import React from'react';import{createRoot}from'react-dom/client';import JsonFileViewer from'./packages/worker/start/pages/file-viewers/json-file-viewer.tsx';createRoot(document.getElementById('root')).render(<JsonFileViewer src="/asset.json" download="/asset.json?download" content={new URLSearchParams(location.search).has('draft')?' {"current":true}':undefined}/>);`,
-			loader: 'tsx',
-			resolveDir: process.cwd(),
-		},
-		format: 'iife',
-		jsx: 'automatic',
-		jsxImportSource: '@emotion/react',
-		define: {
-			...shared.define,
-			'import.meta.url': '"https://json.test/app.js"',
-		},
-	})
-	app = appBuild.outputFiles![0]!.text
+	app = bundle.js
+	appCss = bundle.css
 })
 test.beforeEach(async ({ page }) => {
 	await page.route('https://json.test/**', (route) => {
@@ -57,19 +63,17 @@ test.beforeEach(async ({ page }) => {
 		return route.fulfill(
 			url.pathname === '/app.js'
 				? { contentType: 'application/javascript', body: app }
-				: url.pathname === '/json-preview.worker.ts'
-					? { contentType: 'application/javascript', body: worker }
-					: url.pathname === '/asset.json'
-						? {
-								contentType: 'application/json',
-								body: url.searchParams.has('invalid')
-									? ' {"broken": <script>alert(1)</script>'
-									: JSON.stringify(data, null, 2),
-							}
-						: {
-								contentType: 'text/html',
-								body: `<!doctype html><html><head><style>${styles}html,body,#root{height:100%;margin:0}#root{display:flex}</style></head><body><div id="root"></div><script src="/app.js"></script></body></html>`,
-							},
+				: url.pathname === '/asset.json'
+					? {
+							contentType: 'application/json',
+							body: url.searchParams.has('invalid')
+								? ' {"broken": <script>alert(1)</script>'
+								: JSON.stringify(data, null, 2),
+						}
+					: {
+							contentType: 'text/html',
+							body: `<!doctype html><html><head><style>${styles}${appCss}html,body,app-root{height:100%;margin:0}app-root{display:flex}</style></head><body><app-root></app-root><script src="/app.js"></script></body></html>`,
+						},
 		)
 	})
 })

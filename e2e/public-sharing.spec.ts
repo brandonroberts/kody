@@ -1,45 +1,114 @@
 import { test, expect } from '@playwright/test'
-import { build } from 'esbuild'
-import { resolve } from 'node:path'
 import AxeBuilder from '@axe-core/playwright'
+import { buildAngularHarness, readAngularAppStyles } from './angular-harness.ts'
+
+const appStyles = readAngularAppStyles()
+
 let script: string
+let scriptCss: string
 const root = '11111111-1111-4111-8111-111111111111',
 	child = '22222222-2222-4222-8222-222222222222'
+
 test.beforeAll(async () => {
-	const result = await build({
-		stdin: {
-			contents: `import React from 'react';import{createRoot}from'react-dom/client';import{QueryClient,QueryClientProvider}from'@tanstack/react-query';import{PublicFileShell}from'./packages/worker/start/pages/public-file-shell.tsx';const params=new URLSearchParams(location.search);const root='${root}',child='${child}';const files=[{id:root,name:'Launch',mediaType:'application/vnd.kody.directory'},{id:child,name:'Brief.md',parentId:root,mediaType:'text/markdown'}];const file=params.has('folder')?files[0]:files[1];createRoot(document.getElementById('root')).render(<QueryClientProvider client={new QueryClient()}><PublicFileShell scope={{orgSlug:'team',rootId:root,token:'a'.repeat(64)}} file={file} files={files} openUse={params.has('use')}><article style={{padding:32}}><h1>Launch brief</h1><p>Shared source material.</p></article></PublicFileShell></QueryClientProvider>)`,
-			resolveDir: process.cwd(),
-			loader: 'tsx',
-		},
-		bundle: true,
-		write: false,
-		platform: 'browser',
-		format: 'iife',
-		jsx: 'automatic',
-		jsxImportSource: '@emotion/react',
-		alias: { '#universal': resolve('packages/worker/universal') },
-		define: { 'process.env.NODE_ENV': '"production"' },
-		plugins: [
+	const bundle = await buildAngularHarness({
+		entrySource: `
+import { Component, provideZonelessChangeDetection } from '@angular/core'
+import { bootstrapApplication } from '@angular/platform-browser'
+import { provideRouter } from '@angular/router'
+import {
+	PUBLIC_FILE_SHARE_API,
+	PublicFileShellComponent,
+	type PublicFileShareApi,
+} from '#angular/pages/files/shared-files-page.component.ts'
+
+const params = new URLSearchParams(location.search)
+const rootId = '${root}'
+const childId = '${child}'
+const files = [
+	{
+		id: rootId,
+		name: 'Launch',
+		parentId: null,
+		mediaType: 'application/vnd.kody.directory',
+		revisionId: null,
+		sizeBytes: 0,
+		updatedAt: '2026-11-05T12:00:00Z',
+	},
+	{
+		id: childId,
+		name: 'Brief.md',
+		parentId: rootId,
+		mediaType: 'text/markdown',
+		revisionId: null,
+		sizeBytes: 24,
+		updatedAt: '2026-11-05T12:00:00Z',
+	},
+]
+const file = params.has('folder') ? files[0]! : files[1]!
+const scope = { orgSlug: 'team', rootId, token: 'a'.repeat(64) }
+
+let failed = false
+const shareApi: PublicFileShareApi = {
+	readWebsiteSessionInfo: async () =>
+		location.search.includes('signedin') ? { username: 'viewer' } : null,
+	preparePublicFileCopy: async () => ({
+		ticket: 'ticket',
+		count: 3,
+		name: 'Brief.md',
+		destination: 'viewer',
+		fileId: 'copy',
+	}),
+	copyPublicFileStep: async (input) => {
+		await new Promise((r) => setTimeout(r, 20))
+		if (input.index === 1 && !failed) {
+			failed = true
+			throw new Error('Connection interrupted. Try again.')
+		}
+		return { ok: true }
+	},
+}
+
+@Component({
+	selector: 'app-root',
+	imports: [PublicFileShellComponent],
+	template: \`
+		<kody-public-file-shell
+			[scope]="scope"
+			[file]="file"
+			[files]="files"
+			[openUse]="openUse"
+		>
+			<article style="padding: 32px">
+				<h1>Launch brief</h1>
+				<p>Shared source material.</p>
+			</article>
+		</kody-public-file-shell>
+	\`,
+})
+class FixtureComponent {
+	protected readonly scope = scope
+	protected readonly file = file
+	protected readonly files = files
+	protected readonly openUse = params.has('use')
+}
+
+void bootstrapApplication(FixtureComponent, {
+	providers: [
+		provideZonelessChangeDetection(),
+		provideRouter([]),
+		{ provide: PUBLIC_FILE_SHARE_API, useValue: shareApi },
+	],
+})
+`,
+		stubs: [
 			{
-				name: 'fixture',
-				setup(b) {
-					b.onResolve(
-						{ filter: /^#start\/server\/|site-link\.tsx$/ },
-						(args) => ({ path: args.path, namespace: 'fixture' }),
-					)
-					b.onLoad({ filter: /.*/, namespace: 'fixture' }, (args) => ({
-						loader: 'tsx',
-						resolveDir: process.cwd(),
-						contents: args.path.includes('site-link')
-							? 'export function SiteLink({href,children,...props}){return <a href={href} {...props}>{children}</a>}'
-							: `let failed=false;export async function readWebsiteSessionInfo(){return location.search.includes('signedin')?{username:'viewer'}:null}export async function preparePublicFileCopy(){return {ticket:'ticket',count:3,name:'Brief.md',destination:'viewer',fileId:'copy'}}export async function copyPublicFileStep({data}){await new Promise(r=>setTimeout(r,20));if(data.index===1&&!failed){failed=true;throw new Error('Connection interrupted. Try again.')}return {ok:true}}`,
-					}))
-				},
+				filter: /^virtual:kody-office-viewers$/,
+				code: 'export default {};',
 			},
 		],
 	})
-	script = result.outputFiles[0]!.text
+	script = bundle.js
+	scriptCss = bundle.css
 })
 test.beforeEach(async ({ page }) => {
 	await page.route('https://sharing.test/**', (route) =>
@@ -48,7 +117,7 @@ test.beforeEach(async ({ page }) => {
 				? { contentType: 'application/javascript', body: script }
 				: {
 						contentType: 'text/html',
-						body: `<!doctype html><html lang="en"><head><title>Shared Launch</title><meta name="viewport" content="width=device-width,initial-scale=1"><style>:root{--color-text:#17191d;--color-text-muted:#555b66;--color-background:#fff;--color-surface:#f7f8fa;--color-border:#d9dce1;--color-border-subtle:#eceef1;--color-primary:#126835;--color-on-primary:#fff;--color-primary-hover:#0e5229;--color-primary-text:#126835;--color-primary-softest:#e4f2e9;--color-danger:#b42318}body{margin:0;font-family:Arial,sans-serif}button{font:inherit}</style></head><body><div id="root"></div><script src="/app.js"></script></body></html>`,
+						body: `<!doctype html><html lang="en"><head><base href="/"><title>Shared Launch</title><meta name="viewport" content="width=device-width,initial-scale=1"><style>${appStyles}${scriptCss}:root{--color-text:#17191d;--color-text-muted:#555b66;--color-background:#fff;--color-surface:#f7f8fa;--color-border:#d9dce1;--color-border-subtle:#eceef1;--color-primary:#126835;--color-on-primary:#fff;--color-primary-hover:#0e5229;--color-primary-text:#126835;--color-primary-softest:#e4f2e9;--color-danger:#b42318}body{margin:0;font-family:Arial,sans-serif}button{font:inherit}</style></head><body><app-root></app-root><script src="/app.js"></script></body></html>`,
 					},
 		),
 	)

@@ -4,6 +4,7 @@ import {
 	test,
 	waitForClientHydration,
 } from './playwright-utils.ts'
+import { isRpcAction } from './server-function-requests.ts'
 
 test('Agent profiles: create a profile and a sub-profile, see the tree', async ({
 	page,
@@ -24,15 +25,7 @@ test('Agent profiles: create a profile and a sub-profile, see the tree', async (
 
 	let tokenGate = createRequestGate()
 	await page.route(
-		(url) => {
-			const prefix = '/_serverFn/'
-			return (
-				url.pathname.startsWith(prefix) &&
-				Buffer.from(url.pathname.slice(prefix.length), 'base64url')
-					.toString()
-					.includes('loadProfileTokens')
-			)
-		},
+		(url) => isRpcAction(url, 'loadProfileTokens'),
 		async (route) => {
 			await tokenGate.promise
 			await route.continue()

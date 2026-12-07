@@ -298,7 +298,10 @@ export async function runCls(
 						return
 					}
 					const url = new URL(request.url())
-					if (url.pathname.startsWith('/_serverFn/')) {
+					if (
+						url.pathname.startsWith('/_rpc/') ||
+						url.pathname.startsWith('/_serverFn/')
+					) {
 						postLoadReads.push(
 							`${request.method()} ${dependencies.requestLabel(url)}`,
 						)
@@ -453,9 +456,7 @@ export async function runCls(
 				console.log(
 					`${viewport.name} ${key} ${status} cls=${result.cls.toFixed(4)} shifts=${result.shifts} ttfb=${result.ttfbMs}ms lcp=${result.lcpMs}ms motion=${result.reducedMotion ? 'reduce' : 'no-preference'}`,
 				)
-				console.log(
-					`  post-load _serverFn: ${postLoadReads.join(', ') || 'none'}`,
-				)
+				console.log(`  post-load _rpc: ${postLoadReads.join(', ') || 'none'}`)
 				if (values.stream) {
 					console.log(`  streamed sections: ${streamedCount}`)
 				}

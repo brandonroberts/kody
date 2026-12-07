@@ -5,7 +5,7 @@ function saved(page: Page) {
 	return page.waitForResponse(
 		(response) =>
 			response.request().method() === 'POST' &&
-			response.url().includes('/_serverFn/') &&
+			response.url().includes('/_rpc/') &&
 			response.ok(),
 	)
 }

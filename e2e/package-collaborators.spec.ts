@@ -206,7 +206,7 @@ INSERT INTO saved_packages (
 		droppedRevoke = true
 		await route.abort('failed')
 	}
-	await page.route('**/_serverFn/**', loseRevokeResponse)
+	await page.route('**/_rpc/**', loseRevokeResponse)
 	try {
 		await pending.getByRole('button', { name: 'Revoke' }).click()
 		await pending.getByRole('button', { name: 'Confirm revoke' }).click()
@@ -214,7 +214,7 @@ INSERT INTO saved_packages (
 		await expect(ready).toHaveCount(0)
 		expect(droppedRevoke).toBe(true)
 	} finally {
-		await page.unroute('**/_serverFn/**', loseRevokeResponse)
+		await page.unroute('**/_rpc/**', loseRevokeResponse)
 	}
 
 	await form

@@ -83,7 +83,7 @@ for (const delayOldShell of [false, true]) {
 			.first()
 		const preload = page.waitForResponse(
 			async (response) =>
-				response.url().includes('/_serverFn/') &&
+				response.url().includes('/_rpc/') &&
 				(await response.text()).includes(first.username) &&
 				(await response.text()).includes('accountProfile'),
 		)
@@ -102,12 +102,13 @@ for (const delayOldShell of [false, true]) {
 		})
 		const firstActor: string = JSON.parse(
 			(await page
-				.locator('meta[name="kody-document-actor"]')
+				.locator('meta[name="kody:actor"], meta[name="kody-document-actor"]')
+				.first()
 				.getAttribute('content'))!,
 		)
 		let hold = delayOldShell
 		if (delayOldShell) {
-			await page.route('**/_serverFn/**', async (route) => {
+			await page.route('**/_rpc/**', async (route) => {
 				const response = await route.fetch()
 				const body = await response.text()
 				if (
@@ -192,7 +193,7 @@ test('a preload made under another cookie identity cannot poison the original do
 	const rejectedPreload = new Promise<Record<string, string>>((resolve) => {
 		sawRejectedPreload = resolve
 	})
-	await page.route('**/_serverFn/**', async (route) => {
+	await page.route('**/_rpc/**', async (route) => {
 		const response = await route.fetch()
 		const body = await response.text()
 		if (body.includes('reloadDocument')) {

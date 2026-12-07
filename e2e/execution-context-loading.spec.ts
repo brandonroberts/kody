@@ -1,6 +1,7 @@
 import { seedStableUserIdFromEmail } from '../tools/seed-sql.ts'
 import { executeE2eD1Command } from './d1-utils.ts'
 import { expect, test, waitForClientHydration } from './playwright-utils.ts'
+import { decodeRpcId } from './server-function-requests.ts'
 
 test('Execution contexts shows a saved machine and its selected detail', async ({
 	page,
@@ -25,10 +26,8 @@ test('Execution contexts shows a saved machine and its selected detail', async (
 	let runReads = 0
 	let accessReads = 0
 	page.on('request', (request) => {
-		const path = new URL(request.url()).pathname
-		const prefix = '/_serverFn/'
-		if (!path.startsWith(prefix)) return
-		const name = Buffer.from(path.slice(prefix.length), 'base64url').toString()
+		const name = decodeRpcId(request.url())
+		if (!name) return
 		if (name.includes('loadExecutionContextAudit')) auditReads++
 		if (name.includes('loadExecutionContextMachineAccess')) accessReads++
 		if (name.includes('loadExecutionContextRuns')) runReads++

@@ -25,7 +25,7 @@ test('a slow page load keeps the current page on screen, dimmed', async ({
 
 	let release = () => {}
 	const held = new Promise<void>((resolve) => (release = resolve))
-	await page.route('**/_serverFn/**', async (route) => {
+	await page.route('**/_rpc/**', async (route) => {
 		await held
 		await route.continue()
 	})
@@ -136,7 +136,7 @@ test('a quick page load never dims the page', async ({
 	})
 	let release = () => {}
 	const held = new Promise<void>((resolve) => (release = resolve))
-	await page.route('**/_serverFn/**', async (route) => {
+	await page.route('**/_rpc/**', async (route) => {
 		await held
 		await route.continue()
 	})
@@ -182,7 +182,7 @@ test('a page that arrives just after dimming stays dimmed briefly', async ({
 	const html = page.locator('html')
 	let release = () => {}
 	const held = new Promise<void>((resolve) => (release = resolve))
-	await page.route('**/_serverFn/**', async (route) => {
+	await page.route('**/_rpc/**', async (route) => {
 		await held
 		await route.continue()
 	})

@@ -85,7 +85,7 @@ test('a suggestion taken before the click shows the normal taken error', async (
 function isUsernameCheck(request: Request) {
 	return (
 		request.method() === 'POST' &&
-		new URL(request.url()).pathname.startsWith('/_serverFn/') &&
+		new URL(request.url()).pathname.startsWith('/_rpc/') &&
 		(request.postData() ?? '').includes('"username"')
 	)
 }

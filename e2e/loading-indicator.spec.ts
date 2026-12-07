@@ -1,25 +1,31 @@
 import { test, expect } from '@playwright/test'
-import { build } from 'esbuild'
 import { readFileSync } from 'node:fs'
+import { buildAngularHarness } from './angular-harness.ts'
+
 let script: string
 const css = readFileSync('packages/worker/public/styles.css', 'utf8')
 	.split('\n.kody-loading {')
 	.at(-1)!
 test.beforeAll(async () => {
-	const result = await build({
-		stdin: {
-			contents: `import React from'react';import{createRoot}from'react-dom/client';import{LoadingIndicator}from'./packages/worker/start/components/loading-indicator.tsx';createRoot(document.getElementById('root')).render(<LoadingIndicator label="Loading files"/>);`,
-			resolveDir: process.cwd(),
-			loader: 'tsx',
-		},
-		bundle: true,
-		write: false,
-		format: 'iife',
-		platform: 'browser',
-		jsx: 'automatic',
-		define: { 'process.env.NODE_ENV': '"production"' },
+	const result = await buildAngularHarness({
+		entrySource: `
+import { Component, provideZonelessChangeDetection } from '@angular/core'
+import { bootstrapApplication } from '@angular/platform-browser'
+import { KodyLoadingIndicatorComponent } from '#angular/components/loading-indicator.component.ts'
+
+@Component({
+	selector: 'app-root',
+	imports: [KodyLoadingIndicatorComponent],
+	template: \`<kody-loading-indicator label="Loading files" />\`,
+})
+class FixtureComponent {}
+
+void bootstrapApplication(FixtureComponent, {
+	providers: [provideZonelessChangeDetection()],
+})
+`,
 	})
-	script = result.outputFiles[0]!.text
+	script = result.js
 })
 test('branded loader is centered, accessible, and respects reduced motion', async ({
 	page,
@@ -30,7 +36,7 @@ test('branded loader is centered, accessible, and respects reduced motion', asyn
 				? { contentType: 'application/javascript', body: script }
 				: {
 						contentType: 'text/html',
-						body: `<html><head><style>body{margin:0}#root{display:flex;height:100vh}.kody-loading {${css}</style></head><body><div id="root"></div><script src="/app.js"></script></body></html>`,
+						body: `<html><head><style>body{margin:0}app-root{display:flex;height:100vh}.kody-loading {${css}</style></head><body><app-root></app-root><script src="/app.js"></script></body></html>`,
 					},
 		),
 	)

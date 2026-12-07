@@ -2,7 +2,10 @@ import { randomUUID } from 'node:crypto'
 import { quoteSqlString } from '@kody-internal/shared/sql-literals.ts'
 import { createPreviewPackage } from '../../tools/control-kody/package-create.ts'
 import { executeE2eD1Command } from '../d1-utils.ts'
-import { requestHasMutationDataFields } from '../server-function-requests.ts'
+import {
+	isRpcAction,
+	requestHasMutationDataFields,
+} from '../server-function-requests.ts'
 import {
 	expect,
 	test,
@@ -66,16 +69,8 @@ test('package settings persist locks and visibility, deny another account, and d
 		})
 		const path = created.packagePagePath
 		cleanupPackage = { path, name: created.name }
-		const isUsageRead = (url: string) => {
-			const pathname = new URL(url).pathname
-			const prefix = '/_serverFn/'
-			return (
-				pathname.startsWith(prefix) &&
-				Buffer.from(pathname.slice(prefix.length), 'base64url')
-					.toString()
-					.includes('loadPackageCreditAttribution')
-			)
-		}
+		const isUsageRead = (url: string) =>
+			isRpcAction(url, 'loadPackageCreditAttribution')
 		let usageReads = 0
 		page.on('request', (request) => {
 			if (isUsageRead(request.url())) usageReads += 1
@@ -163,7 +158,7 @@ test('package settings persist locks and visibility, deny another account, and d
 		const captured = new Promise<Request>((resolve) => {
 			capture = resolve
 		})
-		await page.route('**/_serverFn/**', async (route) => {
+		await page.route('**/_rpc/**', async (route) => {
 			if (
 				!requestHasMutationDataFields(route.request(), {
 					packageId: created.packageId,

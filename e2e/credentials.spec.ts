@@ -3,6 +3,7 @@ import { connectAppMcpClient } from '../tools/mcp-oauth-client.ts'
 import { saveKeyThroughUi } from './account-fixtures.ts'
 import { createPreviewPackage } from '../tools/control-kody/package-create.ts'
 import { expect, test, waitForClientHydration } from './playwright-utils.ts'
+import { isRpcAction } from './server-function-requests.ts'
 
 test('both credential setup links let you review and edit a Key allowlist', async ({
 	page,
@@ -103,7 +104,7 @@ test('Credentials lists a key, filters by kind, and opens its detail pane withou
 	// do not invoke either a page loader or the session verifier.
 	const requests: Array<string> = []
 	const collectRequest = (request: { url(): string }) => {
-		if (request.url().includes('/_serverFn/')) requests.push(request.url())
+		if (request.url().includes('/_rpc/')) requests.push(request.url())
 	}
 	page.on('request', collectRequest)
 	await table.evaluate((element) =>
@@ -229,15 +230,9 @@ test('the legacy secret editor loads values on demand and preserves them during 
 	await waitForClientHydration(page)
 	const valueField = page.getByLabel('Secret value', { exact: true })
 	await expect(valueField).toHaveValue('')
-	const revealResponse = page.waitForResponse((response) => {
-		const path = new URL(response.url()).pathname
-		return (
-			path.startsWith('/_serverFn/') &&
-			Buffer.from(path.slice('/_serverFn/'.length), 'base64url')
-				.toString()
-				.includes('revealAccountSecret')
-		)
-	})
+	const revealResponse = page.waitForResponse((response) =>
+		isRpcAction(response.url(), 'revealAccountSecret'),
+	)
 	await page.getByRole('button', { name: 'Show secret value' }).click()
 	await expect(valueField).toHaveValue(`existing-${runId}`)
 	const revealed = await revealResponse
@@ -451,16 +446,8 @@ test('a bare create page leads with the agent prompt, and links open the form di
 		headAhead: false,
 	})
 
-	const isPackageChoicesRequest = (url: string) => {
-		const prefix = '/_serverFn/'
-		const path = new URL(url).pathname
-		return (
-			path.startsWith(prefix) &&
-			Buffer.from(path.slice(prefix.length), 'base64url')
-				.toString()
-				.includes('loadCredentialsPackageChoices')
-		)
-	}
+	const isPackageChoicesRequest = (url: string) =>
+		isRpcAction(url, 'loadCredentialsPackageChoices')
 	let packageChoiceRequests = 0
 	page.on('request', (request) => {
 		if (isPackageChoicesRequest(request.url())) packageChoiceRequests += 1
@@ -664,7 +651,7 @@ export default async function main(input) {
 	page.on('request', (request) => {
 		const url = new URL(request.url())
 		if (
-			url.pathname.startsWith('/_serverFn/') &&
+			url.pathname.startsWith('/_rpc/') &&
 			[...url.searchParams.values()].some((value) =>
 				value.includes('"needKey"'),
 			)

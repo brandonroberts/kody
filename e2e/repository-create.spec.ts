@@ -5,6 +5,7 @@ import {
 	test,
 	waitForClientHydration,
 } from './playwright-utils.ts'
+import { isRpcAction } from './server-function-requests.ts'
 
 test('Repositories are usable while job and webhook badges load', async ({
 	page,
@@ -29,15 +30,7 @@ test('Repositories are usable while job and webhook badges load', async ({
 		headAhead: false,
 	})
 
-	const isBadgeRead = (url: URL) => {
-		const prefix = '/_serverFn/'
-		return (
-			url.pathname.startsWith(prefix) &&
-			Buffer.from(url.pathname.slice(prefix.length), 'base64url')
-				.toString()
-				.includes('loadOrgRepositoryCounts')
-		)
-	}
+	const isBadgeRead = (url: URL) => isRpcAction(url, 'loadOrgRepositoryCounts')
 	const badgesRequested = createRequestGate()
 	const badgeGate = createRequestGate()
 	await page.route(isBadgeRead, async (route) => {

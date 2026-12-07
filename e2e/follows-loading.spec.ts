@@ -1,4 +1,5 @@
 import { expect, test, waitForClientHydration } from './playwright-utils.ts'
+import { decodeRpcId } from './server-function-requests.ts'
 
 test('Follows shows the list before requesting recent updates', async ({
 	page,
@@ -11,10 +12,8 @@ test('Follows shows the list before requesting recent updates', async ({
 	let warningReads = 0
 	let updateReads = 0
 	page.on('request', (request) => {
-		const path = new URL(request.url()).pathname
-		const prefix = '/_serverFn/'
-		if (!path.startsWith(prefix)) return
-		const name = Buffer.from(path.slice(prefix.length), 'base64url').toString()
+		const name = decodeRpcId(request.url())
+		if (!name) return
 		if (name.includes('loadOrgFollowWarnings')) warningReads++
 		if (name.includes('loadOrgFollowUpdates')) updateReads++
 	})
