@@ -928,7 +928,7 @@ publish. Packages whose published artifacts depend on each other share a group,
 dependency first (lookup errors fall back to serial by type). `waitUntil` keeps
 it running if the tab closes
 ([ordering](../../packages/worker/src/app/approval-bundle-decisions.ts),
-[stream](../../packages/worker/start/server/approval-bundles.ts)).
+[stream](../../packages/worker/angular/server/handlers/packages.ts)).
 
 ### What a decision records
 

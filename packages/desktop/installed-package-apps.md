@@ -5,7 +5,8 @@ window and add a launcher on this computer.
 
 ## Install and launch
 
-The [package page control](../worker/start/components/package-app-install.tsx)
+The
+[package page control](../worker/angular/pages/workspace/workspace-package-detail-page.component.ts)
 shows **Install** when the shell session has the `desktop-install-package-apps`
 flag. The main Kody window's [`window.kodyDesktop.apps` bridge](preload.cjs)
 provides `install`, `list`, and `uninstall`. When the bridge is absent, the page

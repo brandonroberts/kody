@@ -28,8 +28,7 @@ Docs for people and agents changing this repository. Served product docs live in
   [preview migration rehearsal](./preview-migration-rehearsal.md)
 - UI: [control-kody](./control-kody.md), [UI verify](./ui-verify.md)
   (`npm run ui:verify`), [UI audit](./ui-audit.md),
-  [UI components](./ui-components.md),
-  [UI mockups](../../packages/worker/start/mockups/README.md)
+  [UI components](./ui-components.md)
 - Process: [harness engineering](./harness-engineering.md),
   [cleanup after migrations](./cleanup-after-migrations.md),
   [planned breaking changes](./planned-breaking-changes.md),

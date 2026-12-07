@@ -39,11 +39,11 @@ or scrolled into view (see the loaders, for example
 [Overview](../../packages/worker/src/app/workspace-overview-data.ts),
 [Jobs](../../packages/worker/src/app/account-jobs-data.ts) (100 per page,
 enabled first then next run, one extra row to detect paging),
-[Files](../../packages/worker/start/server/files.ts),
+[Files](../../packages/worker/angular/server/handlers/files.ts),
 [Repositories](../../packages/worker/src/app/org-repositories-data.ts) and
-[org management](../../packages/worker/start/server/org-management.ts)). Views
-sharing one list (filtered Credentials views) reuse the loaded query. Every
-route in `routes.txt` is covered by the
+[org management](../../packages/worker/angular/server/handlers/org-management.ts)).
+Views sharing one list (filtered Credentials views) reuse the loaded query.
+Every route in `routes.txt` is covered by the
 [round-trip budget](#round-trip-budgets).
 
 ## What belongs in a loader
@@ -53,7 +53,7 @@ route in `routes.txt` is covered by the
 - Package Details and Settings reuse the shell session; the server still checks
   package access. Details reads README, agent docs and the security summary;
   Settings skips them and loads **Package usage**
-  ([credit attribution](../../packages/worker/start/server/package-credit-attribution.ts))
+  ([credit attribution](../../packages/worker/angular/server/handlers/packages.ts))
   on open. URL resolution checks listing slug and saved-package slug in parallel
   and keeps both (they diverge after renames). Secondary tabs and
   [Files](../../packages/worker/src/app/package-files-data.ts) load a smaller
@@ -86,7 +86,7 @@ npm run app-perf -- cls --org <slug> --package <org>/<name> --max 0.01 --stream
 ```
 
 `cls` uses a fresh context per route at desktop and mobile tall viewports and
-reports max session-window CLS, moved elements and post-load `_serverFn` reads;
+reports max session-window CLS, moved elements and post-load `_rpc` reads;
 `--stream` sends the perf-probe header so slow sections stay pending.
 
 ## Measure
@@ -96,10 +96,10 @@ VITE_KODY_PERF_PROBE=1 npm run control-kody -- dev
 npm run control-kody -- login --email <you>
 ```
 
-The [binding probe](../../packages/worker/start/perf-probe.ts) attributes D1,
+The [binding probe](../../packages/worker/angular/perf-probe.ts) attributes D1,
 DO, R2, KV and queue calls to their request. The
-[HTTP entry](../../packages/worker/start/http-entry.ts) loads it only in dev
-with the flag; the [build verifier](../../tools/ci/verify-redact-build.mjs)
+[HTTP entry](../../packages/worker/angular/http-entry.ts) loads it only in dev
+with the flag; the [build verifier](../../tools/ci/verify-angular-build.mjs)
 rejects it in production source maps.
 
 ### Server: round trips per page

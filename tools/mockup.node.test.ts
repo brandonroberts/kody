@@ -60,12 +60,23 @@ test('variants are 1440 desktop and 390 touch mobile at 2x', () => {
 })
 
 test('resolves names', () => {
-	expect(resolveMockupTarget('examples/workspace-settings')).toEqual({
-		name: 'examples/workspace-settings',
-	})
-	expect(() => resolveMockupTarget('examples/missing')).toThrow(
-		/No mockup file/,
+	const fixture = path.join(
+		mockupsDir,
+		'examples',
+		'zz-test-resolve.mockup.tsx',
 	)
+	mkdirSync(path.dirname(fixture), { recursive: true })
+	writeFileSync(fixture, "export default { title: 'x', states: {} }\n")
+	try {
+		expect(resolveMockupTarget('examples/zz-test-resolve')).toEqual({
+			name: 'examples/zz-test-resolve',
+		})
+		expect(() => resolveMockupTarget('examples/missing')).toThrow(
+			/No mockup file/,
+		)
+	} finally {
+		rmSync(fixture, { force: true })
+	}
 })
 
 test('copies outside files into local/', () => {

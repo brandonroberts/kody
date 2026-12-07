@@ -64,9 +64,9 @@ The org in `/@<org-slug>/-/connect/secrets` selects the approval workspace. See
 
 [`buildConnectSecretsUrl`](../../packages/worker/src/mcp/secrets/host-approval.ts)
 puts the credential's org in the path when an org slug is supplied. The
-[connection scope checks](../../packages/worker/start/server/connect-org-scope.node.test.ts)
+[connection scope checks](../../packages/worker/angular/server/handlers/credentials.ts)
 reject unknown orgs and orgs the viewer can access only through a grant.
-[`ConnectSecretsOrg`](../../packages/worker/start/pages/connect-secrets-org.tsx)
+[`ConnectSecretsPageComponent`](../../packages/worker/angular/pages/auth/connect-pages.component.ts)
 shows the selected org and offers links to other matching orgs when names are
 missing. The
 [approval tests](../../packages/worker/src/app/account-secrets-approval-write.node.test.ts)

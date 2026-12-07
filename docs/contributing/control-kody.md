@@ -53,12 +53,12 @@ the merge being live. `--wait` polls every 20 seconds until that is true
 [`.agents/skills/control-kody/references/features/`](../../.agents/skills/control-kody/references/features/README.md)
 holds verification notes (how to seed, reach, and assert). The route inventory
 is generated from
-[`packages/worker/start/routeTree.gen.ts`](../../packages/worker/start/routeTree.gen.ts)
-(`FileRoutesByFullPath`). After adding a route file under
-`packages/worker/start/routes`, run `npm run routes:generate` so that file
-includes the TanStack Start `Register` block (the same output as the Vite
-plugin). `npm run routes:generate:check` (in `validate` and CI) fails when the
-committed tree drifts. Feature prefixes in
+[`tools/control-kody/route-inventory.gen.ts`](../../tools/control-kody/route-inventory.gen.ts)
+(`FileRoutesByFullPath`). After adding a route under
+`packages/worker/angular/routes` or `packages/worker/angular/http-routes`, run
+`npm run routes:generate` to refresh the generated inventory.
+`npm run routes:generate:check` (in `validate` and CI) fails when the committed
+tree drifts. Feature prefixes in
 [`tools/control-kody/feature-catalog.ts`](../../tools/control-kody/feature-catalog.ts)
 only group that inventory — do not hand-maintain path lists.
 

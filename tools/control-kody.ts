@@ -1453,7 +1453,7 @@ export function repoRootFromHere(here = import.meta.dirname) {
 }
 
 export function defaultRoutesPath(root: string) {
-	return path.join(root, 'packages/worker/start/routeTree.gen.ts')
+	return path.join(root, 'tools/control-kody/route-inventory.gen.ts')
 }
 
 /**
@@ -2149,7 +2149,7 @@ async function runCommand(options: ControlKodyOptions) {
 				if (options.json) printJson(report)
 				else if (report.ok)
 					console.log(
-						'Feature Map notes and generated routes match routeTree.gen.ts',
+						'Feature Map notes and generated routes match route-inventory.gen.ts',
 					)
 				else {
 					for (const issue of report.issues) {

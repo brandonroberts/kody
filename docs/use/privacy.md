@@ -62,9 +62,9 @@ For visibility details, see
 [platform feedback](#platform-feedback).
 
 If an org refers you, its
-[billing summary](../../packages/worker/start/pages/account-billing.tsx) can
-show your username, whether the referral is pending or rewarded, and the reward
-date when recorded.
+[billing summary](../../packages/worker/angular/pages/workspace/workspace-billing-page.component.ts)
+can show your username, whether the referral is pending or rewarded, and the
+reward date when recorded.
 
 When you sign in to someone's package app with Sign in with Kody, people who
 manage that app can see your username, display name, avatar, when you first

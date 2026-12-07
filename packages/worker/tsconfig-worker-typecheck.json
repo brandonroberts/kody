@@ -2,6 +2,7 @@
 	"extends": "./tsconfig-worker.json",
 	"compilerOptions": {
 		"paths": {
+			"#angular/http-entry.ts": ["./src/angular-http-entry-bridge.d.ts"],
 			"@modelcontextprotocol/sdk": [
 				"../../node_modules/@modelcontextprotocol/sdk"
 			],

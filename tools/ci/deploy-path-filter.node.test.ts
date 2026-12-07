@@ -26,18 +26,18 @@ test('production deploy path filter selects worker scripts only when their sourc
 		[
 			[
 				'packages/worker/src/blog/posts/your-assistants-home.md',
-				'packages/worker/start/routes/blog.tsx',
+				'packages/worker/angular/routes/public.routes.ts',
 				'packages/worker/public/styles.css',
 			],
 			deploys('main'),
 		],
-		[['packages/worker/start/server/account.ts'], deploys('main')],
+		[['packages/worker/angular/server/handlers/account.ts'], deploys('main')],
 		[['docs/guides/what-is-kody.md'], deploys('main', 'platform')],
 		[
 			[
 				'docs/guides/what-is-kody.md',
 				'packages/worker/src/blog/posts/your-assistants-home.md',
-				'packages/worker/start/routes/blog.tsx',
+				'packages/worker/angular/routes/public.routes.ts',
 			],
 			deploys('main', 'platform'),
 		],
@@ -48,7 +48,7 @@ test('production deploy path filter selects worker scripts only when their sourc
 		[
 			[
 				'packages/highlight-worker/src/index.ts',
-				'packages/worker/start/pages/blog-post.tsx',
+				'packages/worker/angular/pages/public/blog-post-page.component.ts',
 			],
 			deploys('main', 'highlight'),
 		],

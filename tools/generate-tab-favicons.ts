@@ -11,7 +11,7 @@ import sharp from 'sharp'
 import {
 	kodyFaviconRasterSvgMarkup,
 	kodyFaviconSvgMarkup,
-} from '../packages/worker/start/brand/kody-mark-path.ts'
+} from '../packages/worker/angular/components/kody-mark-path.ts'
 import { isExecutedDirectly } from './node-runtime.ts'
 
 const publicDir = path.resolve(

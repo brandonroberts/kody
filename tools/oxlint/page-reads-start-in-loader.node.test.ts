@@ -10,8 +10,8 @@ const diagnostic = `kody-custom(${ruleName})`
 test('Start route page reads must start in the loader', async () => {
 	const fixturePath = path.join(
 		repoRoot,
-		'packages/worker/start/routes',
-		`${ruleName}-${String(process.pid)}-${String(Date.now())}.tsx`,
+		'packages/worker/angular/routes',
+		`.tmp-${ruleName}-${String(process.pid)}-${String(Date.now())}.ts`,
 	)
 	await writeFile(
 		fixturePath,

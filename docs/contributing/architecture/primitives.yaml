@@ -43,12 +43,12 @@ primitives:
   # --- Entry points -------------------------------------------------------
   - id: app-ui
     group: surfaces
-    name: Browser app (TanStack Start)
+    name: Browser app (Angular)
     summary:
-      TanStack Start documents, Router navigation, Query server state, and
+      Angular SSR documents, Router navigation, TanStack Query server state, and
       Worker-served APIs.
     code:
-      - packages/worker/start/
+      - packages/worker/angular/
       - packages/worker/client/
       - packages/worker/src/app/
       - packages/worker/universal/
@@ -62,11 +62,11 @@ primitives:
     group: surfaces
     name: Server-rendered page sections
     summary:
-      TanStack Query reads started in route loaders and streamed through
-      PageSection with size-matched placeholders.
+      TanStack Query reads started in route resolvers and rendered through
+      KodyPageSectionComponent with size-matched placeholders.
     code:
-      - packages/worker/start/page-query.ts
-      - packages/worker/start/components/page-section.tsx
+      - packages/worker/angular/core/page-query.ts
+      - packages/worker/angular/components/page-section.component.ts
     docs:
       - docs/contributing/app-performance.md
     adrs: []
@@ -223,7 +223,7 @@ primitives:
     summary: Cookie sessions, signup/login, verification, and 2FA.
     code:
       - packages/worker/src/app/desktop-auth-request.ts
-      - packages/worker/start/server/desktop-auth.ts
+      - packages/worker/angular/server/handlers/auth.ts
       - packages/worker/src/app/auth-session.ts
       - packages/worker/src/app/handlers/auth.ts
       - packages/worker/src/app/handlers/auth-provider.ts
@@ -234,7 +234,7 @@ primitives:
       - packages/worker/src/discord/guild-membership.ts
       - packages/worker/src/app/oauth-
       - packages/worker/src/app/handlers/verify
-      - packages/worker/start/server/pending-verification.ts
+      - packages/worker/angular/http-routes/auth-and-protocols.ts
       - packages/worker/src/identity/webauthn-operations.ts
       - packages/worker/src/app/handlers/account-two-factor.ts
       - packages/worker/src/app/handlers/account-passkeys.ts
@@ -448,7 +448,8 @@ primitives:
       - packages/worker/src/mcp/capabilities/community/
       - packages/worker/src/app/handlers/community
       - packages/worker/src/app/handlers/admin-community-reports
-      - packages/worker/start/pages/community
+      - packages/worker/angular/pages/public/community-page.component.ts
+      - packages/worker/angular/pages/public/community-detail-page.component.ts
     docs:
       - docs/use/community-packages.md
       - docs/contributing/community-packages.md
@@ -597,7 +598,7 @@ primitives:
       - packages/worker/src/mcp/capabilities/admin/admin-app-starter-add.ts
       - packages/worker/src/mcp/capabilities/admin/app-starter-shared.ts
       - packages/worker/src/mcp/tools/search-app-starters.ts
-      - packages/worker/start/pages/admin-starter-templates.tsx
+      - packages/worker/angular/pages/admin/admin-starter-templates-page.component.ts
     docs:
       - docs/guides/making-great-apps.md
     adrs: []
@@ -654,11 +655,10 @@ primitives:
       - packages/worker/src/mcp/capabilities/webhooks/
       - packages/worker/src/app/handlers/webhook-ingress.ts
       - packages/worker/src/app/handlers/package-webhooks.ts
-      - packages/worker/start/server/account-collections.ts
+      - packages/worker/angular/server/handlers/webhooks.ts
       - packages/worker/src/app/package-webhooks-data.ts
-      - packages/worker/start/pages/package-webhook-settings.tsx
-      - packages/worker/start/pages/package-webhook-card.tsx
-      - packages/worker/start/pages/account-webhooks.tsx
+      - packages/worker/angular/pages/workspace/workspace-package-detail-page.component.ts
+      - packages/worker/angular/pages/operations/webhooks-page.component.ts
       - packages/worker/client/routes/webhooks-shared.ts
       - packages/worker/src/package-registry/
     docs:
@@ -695,8 +695,8 @@ primitives:
       - packages/worker/src/files/
       - packages/worker/universal/files.ts
       - packages/worker/src/mcp/capabilities/files/
-      - packages/worker/start/pages/files.tsx
-      - packages/worker/start/server/files.ts
+      - packages/worker/angular/pages/files/files-page.component.ts
+      - packages/worker/angular/server/handlers/files.ts
     docs:
       - docs/contributing/architecture/file-collaboration-spike.md
     adrs:
@@ -1033,10 +1033,9 @@ primitives:
       - packages/worker/src/follow/
       - packages/worker/src/mcp/capabilities/follow/
       - packages/worker/src/app/follows-web.ts
-      - packages/worker/start/server/follows.ts
+      - packages/worker/angular/server/handlers/community.ts
       - packages/worker/universal/follows.ts
-      - packages/worker/start/pages/org-follows.tsx
-      - packages/worker/start/components/package-follow-panel.tsx
+      - packages/worker/angular/pages/public/community-detail-page.component.ts
       - packages/worker/src/community/fork-upstream-updated-package-subscriptions
       - packages/worker/src/community/fork-upstream-updated-subscription-event
     docs:

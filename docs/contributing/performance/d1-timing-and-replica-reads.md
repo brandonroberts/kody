@@ -31,12 +31,12 @@ page budgets; [`/health`](../control-kody.md) shows which commit is live.
 When the `d1-replica-reads` rollout selects a request, its code opts in with
 `allowReplicaReads` where a stale read cannot decide a write:
 
-| Request class                                            | Opts in                                                                                                                                   |
-| -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| Plain GET and HEAD pages                                 | [route policy](../../../packages/worker/start/server/route-method-policy.ts)                                                              |
-| GET server functions                                     | [server function entry](../../../packages/worker/start/http-entry.ts)                                                                     |
-| POST server functions that only read                     | their handler, on the reviewed list in the [guard test](../../../packages/worker/start/server/replica-read-server-functions.node.test.ts) |
-| `/mcp` `search`, `tools/list`, `server/discover`, `ping` | [`handleMcpRequest`](../../../packages/worker/src/mcp-auth.ts), stateless lane only                                                       |
+| Request class                                            | Opts in                                                                                                           |
+| -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Plain GET and HEAD pages                                 | [HTTP entry](../../../packages/worker/angular/http-entry.ts)                                                      |
+| GET RPC reads                                            | [HTTP entry](../../../packages/worker/angular/http-entry.ts)                                                      |
+| POST RPC calls that only read                            | their handler, covered by [handler tests](../../../packages/worker/angular/server/handlers/handlers.node.test.ts) |
+| `/mcp` `search`, `tools/list`, `server/discover`, `ping` | [`handleMcpRequest`](../../../packages/worker/src/mcp-auth.ts), stateless lane only                               |
 
 Everything else reads the primary: pages with server handlers, mutating server
 functions, `execute`, `api`, legacy-lane (Durable Object) MCP, and any batch

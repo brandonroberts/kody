@@ -8,7 +8,7 @@ const ruleName = 'no-hand-copied-layout-token'
 const diagnostic = `kody-custom(${ruleName})`
 const fixtureDir = path.join(
 	repoRoot,
-	'packages/worker/start',
+	'packages/worker/client',
 	`.${ruleName}-${String(process.pid)}`,
 )
 

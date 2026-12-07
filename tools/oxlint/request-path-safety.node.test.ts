@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process'
 import { access, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
+import { stripVTControlCharacters } from 'node:util'
 import { expect, test } from 'vitest'
 
 const repoRoot = path.resolve(import.meta.dirname, '../..')
@@ -38,7 +39,9 @@ async function lint(
 			['-c', configPath, fixturePath],
 			{ cwd: repoRoot, encoding: 'utf8' },
 		)
-		const output = `${result.stdout}\n${result.stderr}`
+		const output = stripVTControlCharacters(
+			`${result.stdout}\n${result.stderr}`,
+		)
 		const count = (rule: (typeof rules)[number]) =>
 			output.split(`kody-custom(${rule})`).length - 1
 		return { output, status: result.status, count }

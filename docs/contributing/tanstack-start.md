@@ -3,32 +3,31 @@
 See [process flow diagrams](./tanstack-start-flows.md) for ownership,
 navigation, reads, writes, state, authorization, protocols, and deployment.
 
-The web app uses TanStack Start, Router, Query, and Redact. The existing worker
-services remain shared business logic. Website reads and mutations use native
-Start server functions.
+The web app uses Angular, Angular Router, and TanStack Query. The existing
+worker services remain shared business logic. Website reads and mutations use
+typed RPC endpoints under `/_rpc/*`.
 
-[`getRouter`](../../packages/worker/start/router.tsx) creates a QueryClient for
-each server request and each browser router, then installs Router's SSR Query
-integration. Router owns matching, navigation, preloading, scroll restoration,
-and document assets. Query owns reusable resources and remaining page payloads.
-Route loaders retain a head fallback and the exact Query key, rather than a
-second copy of the payload. One-time authorization, verification, and approval
-pages use foreground Router loaders so their token results do not become
-reusable server-state caches.
+[`appConfig`](../../packages/worker/angular/app.config.ts) creates a QueryClient
+for each server request and each browser session, then installs Angular SSR and
+Query hydration. Router owns matching, navigation, preloading, scroll
+restoration, and document assets. Query owns reusable resources and remaining
+page payloads. One-time authorization, verification, and approval pages use
+foreground resolvers so their token results do not become reusable server-state
+caches.
 
 ## Reads and navigation
 
-Use `createPageQuery` for shared query options and `loadPageQuery` in route
-loaders. See [navigation freshness](#navigation-freshness) for cache policy and
-[page sections](#page-sections) for rendering slow reads.
+Use `createPageQuery` for shared query options and `createKodyPageResolver` in
+route resolvers. See [navigation freshness](#navigation-freshness) for cache
+policy and [page sections](#page-sections) for rendering slow reads.
 
 ### Navigation freshness
 
-[`createPageQuery`](../../packages/worker/start/page-query.ts) builds shared
-query options for loaders and mounted components. Keys contain the actor,
-resource, and normalized resource inputs, including organization and filters
-where applicable. The organizations routes share
-[`organizationsQuery`](../../packages/worker/start/organizations-query.ts).
+[`createPageQuery`](../../packages/worker/angular/core/page-query.ts) builds
+shared query options for resolvers and mounted components. Keys contain the
+actor, resource, and normalized resource inputs, including organization and
+filters where applicable. The organizations routes share
+[`account-rpc.ts`](../../packages/worker/angular/pages/account/account-rpc.ts).
 
 A fresh cache hit needs no payload request. An ordinary stale cache hit renders
 the retained data and revalidates in the background. A cache miss waits for the
@@ -36,11 +35,11 @@ payload. Explicit invalidation waits for authoritative data, even during an
 optimistic write. Query receives its own cancellation signal, so canceling one
 navigation does not abort a read needed by another observer.
 
-Private navigation also verifies identity in a blocking root loader,
-concurrently with the destination loaders. Router waits for that gate before
-committing. Every data RPC independently authorizes its own read. The root check
-protects cached data without forcing cold reads to wait for a separate round
-trip. That same verification request checks access to the destination
+Private navigation also verifies identity in a blocking route guard,
+concurrently with the destination resolvers. Router waits for that gate before
+committing. Every data RPC independently authorizes its own read. The guard
+check protects cached data without forcing cold reads to wait for a separate
+round trip. That same verification request checks access to the destination
 organization, so an authorized warm navigation can reuse its cached payload
 without a second permission request unless the query has its own authorization
 policy. On navigation, a query with `freshAuthorization` can reuse a read for
@@ -48,17 +47,18 @@ the exact key sent less than five seconds ago (`freshAuthorizationWindowMs`). It
 awaits a qualifying in-flight read (including a hover preload) or uses its
 cached result. Without a qualifying read, or after explicit invalidation,
 navigation waits for a server read. The
-[page-query tests](../../packages/worker/start/page-query.node.test.ts) cover
-reuse, invalidation, and cancellation of older in-flight reads. A permission
-revoked after a successful read can leave that result eligible for reuse within
-the window. The [root loader](../../packages/worker/start/routes/__root.tsx)
+[page-query tests](../../packages/worker/angular/core/page-query.node.test.ts)
+cover reuse, invalidation, and cancellation of older in-flight reads. A
+permission revoked after a successful read can leave that result eligible for
+reuse within the window. The
+[route access guard](../../packages/worker/angular/core/route-access-guard.ts)
 still runs its separate access check on private navigations that require session
-verification. Server functions independently enforce access. Presentation-only
+verification. Server handlers independently enforce access. Presentation-only
 Credentials, Jobs, and Values filters reuse the committed page authorization.
 Known static public pages skip that verification request.
 
 The app disables Query's default focus and reconnect refetches. Its
-[`activation handler`](../../packages/worker/start/refresh-on-activation.ts)
+[`activation handler`](../../packages/worker/angular/core/refresh-on-activation.ts)
 checks identity before refreshing private data. Query options declare
 `meta.actorKey`, so refresh and permission invalidation cover resource queries
 without a registry of page or domain names. This avoids returning a new
@@ -66,24 +66,22 @@ account's data into a previous account's mounted document.
 
 ### Page sections
 
-[`loadPageQuery`](../../packages/worker/start/page-query.ts) waits for the main
-page read. It starts optional section reads alongside it and waits up to the
-render budget for them (1 second for app pages, 300 ms for marketing pages).
-Pending section reads can finish during Query hydration. The loader returns
-document-head metadata and its Query key when the payload supplies a head, not
-the page payload itself.
+[`createKodyPageResolver`](../../packages/worker/angular/core/page-query.ts)
+waits for the main page read. It starts optional section reads alongside it and
+waits up to the render budget for them (1 second for app pages, 300 ms for
+marketing pages). Pending section reads can finish during Query hydration.
 
 #### Workspace Overview
 
-The
-[Overview route](../../packages/worker/start/routes/_app.@{$orgSlug}_.-.overview.tsx)
-loader waits for `loadOrgOverview`. The mounted
-[`WorkspaceOverview`](../../packages/worker/start/pages/workspace-overview.tsx)
-uses `PageSection` to load repositories, recent runs, upcoming jobs, billing,
-run locations, and skill metrics as their sections come into view.
+The [Overview route](../../packages/worker/angular/routes/workspace.routes.ts)
+resolver waits for `orgOverviewQuery`. The mounted
+[`WorkspaceOverviewPageComponent`](../../packages/worker/angular/pages/workspace/workspace-overview-page.component.ts)
+uses `KodyPageSectionComponent` to load repositories, recent runs, upcoming
+jobs, billing, run locations, and skill metrics as their sections come into
+view.
 
 The
-[Overview server functions](../../packages/worker/start/server/org-management.ts)
+[Overview server handlers](../../packages/worker/angular/server/handlers/org-management.ts)
 return not-found when the viewer has no workspace role. The main read
 [checks org-wide `job:read`](../../packages/worker/src/app/run-history-access.ts)
 before loading run history. When that check denies access, the page shows an
@@ -108,10 +106,10 @@ package page only when the viewer may open it.
 ### Files feature page
 
 The
-[Files marketing route](../../packages/worker/start/routes/features_.files.tsx)
-uses a page query to select and retain the demo's agent identities for the
-visit. [`FilesFeature`](../../packages/worker/start/pages/features/files.tsx)
-passes them to a scripted collaboration demo, not a live Files workspace.
+[Files marketing route](../../packages/worker/angular/routes/public.routes.ts)
+renders
+[`FeatureDetailPageComponent`](../../packages/worker/angular/pages/public/feature-detail-page.component.ts)
+for the scripted collaboration demo, not a live Files workspace.
 
 ## Writes
 
@@ -138,17 +136,18 @@ credentials stay outside reusable page caches.
 
 ## HTTP boundary
 
-Website forms call `createServerFn` functions, not JSON companion URLs. Function
+Website forms call typed `/_rpc/*` endpoints, not JSON companion URLs. Request
 middleware applies CSRF and document identity checks. Domain boundaries enforce
 session status, organization and resource authorization, rate limits, write
 leases, and audit events. Organization selection is explicit input, never a
 Referer hint. Deletion acquires its own exclusive lifecycle lock. Callback and
 protocol requests keep their existing security checks.
 
-Start file routes own the remaining HTTP protocols. Unsupported methods are
-rejected using the matched route's own metadata before any document loader runs.
-HEAD cannot consume signed verification links. A failed request is never
-redispatched to render its error, because a write may already have committed.
+Explicit HTTP route handlers under `packages/worker/angular/http-routes/` own
+the remaining HTTP protocols. Unsupported methods are rejected before any
+document render runs. HEAD cannot consume signed verification links. A failed
+request is never redispatched to render its error, because a write may already
+have committed.
 
 The [HTTP inventory](./tanstack-start-http-contracts.md) records the retained
 endpoints. The official API worker, MCP, OIDC, OAuth, and package-app protocols
@@ -157,36 +156,22 @@ keep their existing external contracts.
 ## Remaining custom code and checks
 
 Actor verification, organization scoping, mutation dependencies, and
-cache-driven head updates express Kody behavior. These are application code, not
-features that adopting Start removes. Start owns HTTP and browser routing.
-Shared URL builders only construct paths and do not dispatch requests. Retained
-Remix imports provide cookie, schema, data-table, and HTML utilities; they do
-not match website routes or dispatch website actions. User-authored package apps
-may also use Remix independently of Kody's web UI.
+cache-driven head updates express Kody behavior. Angular owns HTTP SSR and
+browser routing. Shared URL builders only construct paths and do not dispatch
+requests. Retained Remix imports provide cookie, schema, data-table, and HTML
+utilities; they do not match website routes or dispatch website actions.
+User-authored package apps may also use Remix independently of Kody's web UI.
 
-Local [Redact](../../patches/@tanstack+redact+0.1.4.patch) and
-[Router](../../patches/@tanstack+router-core+1.171.34.patch) patches are part of
-the dependency maintenance cost. Upstream reviews are open for the
-[Redact fixes](https://github.com/TanStack/redact/pull/43) and
-[Router transition rejection](https://github.com/TanStack/router/pull/8703). The
-Router proposal is narrower than the local patch: it handles a skipped animation
-without retrying the navigation callback. The Redact patch removes its global
-hydration scroll interceptor, which suppressed legitimate Router restoration
-after user scrolling. The hydration scroll regression compares the same behavior
-against React, including immediate navigation after a real wheel event. It also
-sends queued updates through their Suspense boundary when an earlier ancestor
-update has retained the subtree. Without that check, a departing Router match
-could render after its store was cleared while the replacement route suspended.
 Browser regressions under [`e2e/start`](../../e2e/start) cover identity changes
 and permission revocation.
 
-`npm run build` verifies Redact in both bundles and rejects Kody's retired
-renderer and client router. `npm run validate` runs the complete local gate. SSR
-Query dehydration includes successful and pending queries, preserving streaming,
-and excludes settled errors such as authorization redirects. A protected read
-that depends on a parent resource's authorization waits for that check.
-Independently authorized reads, such as the three Overview reads, can start
-together.
+`npm run build` verifies the Angular client and SSR bundles via
+[`tools/ci/verify-angular-build.mjs`](../../tools/ci/verify-angular-build.mjs)
+and rejects legacy runtime leaks. `npm run validate` runs the complete local
+gate. SSR Query dehydration includes successful queries and excludes settled
+errors such as authorization redirects. A protected read that depends on a
+parent resource's authorization waits for that check. Independently authorized
+reads, such as the Overview reads, can start together.
 
 Passing that gate does not replace authenticated preview testing or matched
 production performance measurements.
@@ -202,29 +187,27 @@ archive; it cannot recover files removed before retention began.
 
 ## Matched page identity
 
-The root `beforeLoad` returns `pageLocation` on every navigation. A rendered
-route reads that value from its own matched context, including while it is
-retained during pending navigation. Shared page components use
-[`useMatchedPageScope`](../../packages/worker/start/use-matched-page-scope.ts).
+Shared page components read their matched scope via
+[`matched-page-scope.ts`](../../packages/worker/angular/core/matched-page-scope.ts).
 The full displayed URL is separate from normalized Query inputs. Jobs filters
 and Credentials filters therefore retain their URL state without changing their
-server data identity. Search controls keep an immediate React draft until their
+server data identity. Search controls keep an immediate draft until their
 navigation completes; functional search updates compose rapid filter changes.
 Typed whitespace stays in presentation state while resource inputs normalize it.
-The shell uses its committed loader location; only navigation-close effects and
+The shell uses its committed route location; only navigation-close effects and
 requested-destination error displays use the global location.
 
 ## Resource queries
 
 Credentials filters are typed presentation search parameters. They share the
 same actor/org/selection cache entry and do not remount the page. Confirmed
-presentation-only changes skip both the access check and payload loader; actual
-page entries retain fresh authorization. Credentials detail visibility depends
-on the authorized list, so that aggregate stays in one RPC rather than splitting
-it into two calls that repeat the same permission work.
+presentation-only changes skip both the access check and payload resolver;
+actual page entries retain fresh authorization. Credentials detail visibility
+depends on the authorized list, so that aggregate stays in one RPC rather than
+splitting it into two calls that repeat the same permission work.
 
 Email has separate actor/org/filter list queries, actor/org/message detail
-queries, and actor notification-destination queries. The loader starts
+queries, and actor notification-destination queries. The resolver starts
 independent reads together. Selecting another message reuses the list and
 destinations; returning to a fresh detail reuses that detail too. Cold detail
 navigation uses three parallel RPCs rather than one aggregate RPC, a transport
@@ -242,5 +225,5 @@ request binds the destination organization and is checked for denial before data
 access. Resource headers never establish the caller's identity.
 
 See
-[`email-resource-queries.node.test.ts`](../../packages/worker/start/pages/email-resource-queries.node.test.ts)
+[`operations.node.test.ts`](../../packages/worker/angular/pages/operations/operations.node.test.ts)
 for resource reuse and independent request startup.

@@ -399,7 +399,7 @@ underneath varies (`section`, `article`, `li`, `a`). Spread them into `css`:
 ## Keyboard shortcuts
 
 Declare rebindable app shortcuts in
-[`appHotkeys`](../../packages/worker/start/commands/hotkeys.ts) and register
+[`appHotkeys`](../../packages/worker/angular/commands/hotkeys.ts) and register
 them where their actions live. Press `?` to see the shortcut list. See
 [Keyboard shortcut implementation](./keyboard-shortcuts.md) for scopes,
 registration examples, and when to keep keys local to a widget.

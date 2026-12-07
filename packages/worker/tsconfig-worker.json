@@ -6,11 +6,10 @@
 		"tsBuildInfoFile": "../../node_modules/.tmp/tsconfig.worker.tsbuildinfo",
 		"target": "ES2023",
 		"lib": ["ES2023", "WebWorker", "WebWorker.Iterable"],
-		"jsx": "react-jsx",
-		"jsxImportSource": "react",
 		// Force MCP SDK to resolve to the hoisted install to avoid duplicate
 		// private type conflicts when multiple copies are present.
 		"paths": {
+			"#angular/http-entry.ts": ["./src/angular-http-entry-bridge.d.ts"],
 			"@modelcontextprotocol/sdk": [
 				"../../node_modules/@modelcontextprotocol/sdk"
 			],
@@ -30,16 +29,6 @@
 		"noUncheckedSideEffectImports": true
 	},
 	"include": [
-		"./start/http-entry.ts",
-		"./start/perf-probe.ts",
-		"./start/server.ts",
-		"./start/request-context.ts",
-		"./start/document-negotiation.ts",
-		"./start/action-page-method.ts",
-		"./start/action-pages.ts",
-		"./start/campaigns/black-friday-2026/server.ts",
-		"./start/campaigns/black-friday-2026/offer.ts",
-
 		"./env.d.ts",
 		"./worker-configuration.d.ts",
 		"./src/**/*.d.ts",
@@ -47,9 +36,7 @@
 		"../mock-servers/**/*.ts",
 		"../../sentry/**/*.ts",
 		"./src/**/*.ts",
-		"./src/**/*.tsx",
-		"./universal/**/*.ts",
-		"./universal/**/*.tsx"
+		"./universal/**/*.ts"
 	],
 	"exclude": [
 		"**/*.test-support.ts",

@@ -8,6 +8,21 @@ export default defineConfig({
 	// Remove when: the worker src export backlog in #5038 is cleared.
 	ignoreIssues: {
 		'packages/worker/src/**': ['exports', 'types'],
+		// Angular standalone components, DI tokens, and barrel re-exports are
+		// consumed via templates, route configs, and test harnesses.
+		'packages/worker/angular/**': ['exports', 'types'],
+		// Shared client/universal modules and worker handlers retained across the
+		// Angular cutover for ongoing parity and tooling consumers.
+		'packages/worker/client/**': ['files', 'exports', 'types'],
+		'packages/worker/universal/**': ['files', 'exports', 'types'],
+		'packages/worker/src/admin/{app-starters-operations,file-storage-quotas,session-insights-operations}.ts':
+			['files'],
+		'packages/worker/src/app/{account-waiting-data,admin-community-reports-data,admin-reserved-usernames-data,admin-starter-templates-data}.ts':
+			['files'],
+		'packages/worker/src/app/handlers/{account-connected-apps,connect-credential,package-app-connected-people,package-session-insights,session-insights}.ts':
+			['files'],
+		'packages/worker/src/test-support/oidc-signing-env.ts': ['files'],
+		'tools/angular-validation/**': ['exports', 'types'],
 	},
 	workspaces: {
 		'.': {
@@ -27,6 +42,8 @@ export default defineConfig({
 				'tools/execution-context-e2e/daemon-host.cjs',
 				// esbuild loads this harness against each performance snapshot.
 				'tools/markdown-perf/sample-entry.mjs',
+				// control-kody reads this generated route inventory from disk.
+				'tools/control-kody/route-inventory.gen.ts',
 				'e2e/**/*.ts',
 				'vitest*.ts',
 				'playwright*.config.ts',
@@ -53,18 +70,16 @@ export default defineConfig({
 			project: ['**/*.cjs'],
 		},
 		'packages/worker': {
-			paths: {
-				'#start/server/*': ['./start/server/*.ts'],
-			},
 			entry: [
-				'start/client.tsx',
-				'start/start.ts',
-				'start/server.ts',
-				'start/router.tsx',
-				'start/routeTree.gen.ts',
-				'start/routes/**/*.{ts,tsx}',
+				'angular/main.ts',
+				'angular/main.server.ts',
+				'angular/server.ts',
+				'angular/http-entry.ts',
+				'angular/app.routes.ts',
+				'angular/routes/**/*.routes.ts',
+				'angular/perf-probe.ts',
 				// Vite builds these independent sandbox scripts by filename.
-				'start/pages/file-viewers/hosts/{docx,xlsx,pptx}.ts',
+				'client/office-viewers/{docx,xlsx,pptx}.ts',
 				'src/mcp/instructions/**/*.ts',
 				// Wrangler mains of packages/platform-worker and packages/runtime-worker.
 				'src/platform-worker.ts',
@@ -84,10 +99,10 @@ export default defineConfig({
 				'src/test-support/*-stub.ts',
 			],
 			project: [
-				'src/**/*.{ts,tsx}',
-				'start/**/*.{ts,tsx}',
-				'client/**/*.{ts,tsx}',
-				'universal/**/*.{ts,tsx}',
+				'src/**/*.ts',
+				'angular/**/*.ts',
+				'client/**/*.ts',
+				'universal/**/*.ts',
 			],
 		},
 		'packages/jobs-worker': {

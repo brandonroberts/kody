@@ -32,6 +32,7 @@
 		"strictTemplates": true
 	},
 	"include": [
+		"./virtual-modules.d.ts",
 		"./client/types/kody-app-commit-sha.d.ts",
 		"./angular/zod-jitless.ts",
 		"./angular/main.ts",

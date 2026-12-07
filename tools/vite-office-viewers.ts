@@ -8,9 +8,7 @@ export async function buildOfficeViewerAssets() {
 	for (const kind of ['docx', 'xlsx', 'pptx']) {
 		const result = await build({
 			entryPoints: [
-				path.resolve(
-					`packages/worker/start/pages/file-viewers/hosts/${kind}.ts`,
-				),
+				path.resolve(`packages/worker/client/office-viewers/${kind}.ts`),
 			],
 			bundle: true,
 			write: false,
@@ -60,9 +58,7 @@ export function officeViewers(): Plugin {
 				)
 				response.end(asset)
 			})
-			const hosts = path.resolve(
-				'packages/worker/start/pages/file-viewers/hosts',
-			)
+			const hosts = path.resolve('packages/worker/client/office-viewers')
 			server.watcher.add(hosts)
 			server.watcher.on('change', (file) => {
 				if (file.startsWith(hosts + path.sep)) void server.restart()

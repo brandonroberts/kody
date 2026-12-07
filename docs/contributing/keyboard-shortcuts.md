@@ -1,8 +1,8 @@
 # Keyboard shortcut implementation
 
-Use TanStack Hotkeys (`@tanstack/react-hotkeys`) for rebindable app shortcuts.
+Use TanStack Hotkeys (`@tanstack/angular-hotkeys`) for rebindable app shortcuts.
 The keyboard shortcuts dialog (`?`) and its Customize panel use the
-[`appHotkeys` registry](../../packages/worker/start/commands/hotkeys.ts).
+[`appHotkeys` registry](../../packages/worker/angular/commands/hotkeys.ts).
 
 ## Register a shortcut
 
@@ -10,28 +10,18 @@ The keyboard shortcuts dialog (`?`) and its Customize panel use the
    a feature shortcut or omit it for a global shortcut. Use the same `meta.row`
    for alternate bindings of one action and add `meta.range` to show the row as
    a range such as `0` to `9`.
-2. Register the action with `useHotkey(appHotkeys['id'], run)` or `useHotkeys`.
-   Pass `target` for a particular focus surface or `enabled` for a condition.
-3. Render `<ShortcutContext id="context" />` where a scoped shortcut applies. It
-   activates the scope while mounted. The dialog lists active contexts first
-   among context sections and expands them.
+2. Register the action with `injectHotkey` or `CommandService`. Pass `target`
+   for a particular focus surface or `enabled` for a condition.
+3. Activate a shortcut context while the scoped surface is mounted. The dialog
+   lists active contexts first among context sections and expands them.
 
-```tsx
+```ts
 // commands/hotkeys.ts
 'image.fit': { hotkey: '0', scope: 'image', meta: { name: 'Fit to window' } },
-
-// the feature
-useHotkey(appHotkeys['image.fit'], resetFit, { target: surface })
-return (
-	<div ref={surface}>
-		<ShortcutContext id="image" />
-		...
-	</div>
-)
 ```
 
 Give new contexts an id and a title in `shortcutContexts` in
-[`shortcut-catalog.ts`](../../packages/worker/start/commands/shortcut-catalog.ts).
+[`shortcut-catalog.ts`](../../packages/worker/angular/commands/shortcut-catalog.ts).
 List shortcuts owned by other layers (the Tiptap keymap, a sandboxed viewer
 frame, the Kody Desktop menu) in `staticShortcuts` there. The dialog lists these
 shortcuts, but Customize does not rebind them.

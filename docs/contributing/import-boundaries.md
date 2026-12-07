@@ -9,10 +9,10 @@
 | Shared primitives (the rest of `#worker/*`) | `packages/worker/src/`       | Domain services, repositories, and infrastructure both server layers build on                         |
 | Universal (`#universal/*`)                  | `packages/worker/universal/` | Client-safe contracts, registries, display helpers, and UI primitives the browser bundle also imports |
 
-Website pages, file routes, and Start server functions live under
-`packages/worker/start/` (native Start app; see
+Website pages, routes, and RPC server handlers live under
+`packages/worker/angular/` (Angular web app; see
 [Web app rendering and server state](./tanstack-start.md) and
-[TypeScript setup](./typescript-setup.md#native-start-app)). `#app/*` is
+[TypeScript setup](./typescript-setup.md#angular-web-app)). `#app/*` is
 remaining server-only HTTP/UI — handlers, session helpers, envelopes — not the
 document renderer.
 

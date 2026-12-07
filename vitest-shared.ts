@@ -61,10 +61,6 @@ export const sharedProjectConfig = {
 			legacy: true,
 			emitDecoratorMetadata: true,
 		},
-		jsx: {
-			runtime: 'automatic',
-			importSource: '@emotion/react',
-		},
 	},
 	test: {
 		testTimeout,

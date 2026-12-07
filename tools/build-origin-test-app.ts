@@ -9,14 +9,20 @@ import { resolveLocalBinary } from './node-runtime.ts'
 export async function buildOriginTestApp() {
 	const directory = await mkdtemp(path.join(tmpdir(), 'kody-origin-test-'))
 	try {
+		const buildEnv: NodeJS.ProcessEnv = {
+			...Object.fromEntries(
+				Object.entries(process.env).filter(
+					([key]) => key !== 'VITEST' && !key.startsWith('VITEST_'),
+				),
+			),
+			NODE_ENV: 'production',
+			CLOUDFLARE_ENV: 'test',
+			KODY_WRANGLER_CONFIG: path.resolve('packages/worker/wrangler.jsonc'),
+			KODY_VITE_OUTDIR: directory,
+		}
 		await promisify(execFile)(resolveLocalBinary('vite'), ['build'], {
 			cwd: process.cwd(),
-			env: {
-				...process.env,
-				CLOUDFLARE_ENV: 'test',
-				KODY_WRANGLER_CONFIG: path.resolve('packages/worker/wrangler.jsonc'),
-				KODY_VITE_OUTDIR: directory,
-			},
+			env: buildEnv,
 			maxBuffer: 20 * 1024 * 1024,
 		})
 		// The generated deployment redirect is not used by local harness workers.

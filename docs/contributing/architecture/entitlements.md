@@ -189,7 +189,7 @@ keeps the bounded sweep's keyset position. CPU, DO duration, RunLog rows and
 email are never debited, and nobody is invoiced for overage.
 
 **Top-ups.** `startCreditTopUp`
-([billing-mutations.ts](../../../packages/worker/start/server/billing-mutations.ts))
+([billing.ts](../../../packages/worker/angular/server/handlers/billing.ts))
 opens a one-off Checkout Session (`mode=payment`, card saved off-session,
 metadata `kody_credit_top_up`). The return handler and the
 `checkout.session.completed` webhook both call
@@ -643,7 +643,7 @@ plans. Each Pro price id independently enables its interval. Env and deploy
 wiring: [environment variables](../environment-variables.md).
 
 **Checkout.** `startCheckout`
-([billing-mutations.ts](../../../packages/worker/start/server/billing-mutations.ts))
+([billing.ts](../../../packages/worker/angular/server/handlers/billing.ts))
 takes `{ orgSlug, plan: "pro", interval, promoCode? }`, needs a session and
 [`billing:write`](../../../packages/worker/src/app/handlers/org-billing.ts).
 Session: `mode=subscription`, quantity = live seats (min 1), signed

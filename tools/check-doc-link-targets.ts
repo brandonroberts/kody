@@ -62,7 +62,18 @@ const nonDocExamples = new Map([
 		'packages/worker/src/app/handlers/legacy-guides-redirect.ts',
 		new Set(['/docs.json', '/guides.json']),
 	],
-	['packages/worker/start/routes/guides[.]json.ts', new Set(['/guides.json'])],
+	[
+		'packages/worker/angular/http-routes/discovery-and-content.ts',
+		new Set(['/guides.json']),
+	],
+	[
+		'packages/worker/angular/http-routes/legacy-redirects.ts',
+		new Set(['/guides.json']),
+	],
+	[
+		'packages/worker/angular/pages/admin/admin-banners-page.component.ts',
+		new Set(['/docs/changelog']),
+	],
 	[
 		'packages/worker/universal/package-readme-images.ts',
 		new Set(['docs/README.md']),

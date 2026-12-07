@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { expect, test } from 'vitest'
 
@@ -156,6 +156,7 @@ test('no stylesheet draws a solid accent edge around a rounded corner', () => {
 		.split('\n')
 		.filter(Boolean)
 		.filter((file) => !file.endsWith('no-rounded-accent-edge-css.node.test.ts'))
+		.filter((file) => existsSync(path.join(repoRoot, file)))
 	const findings = files.flatMap((file) => {
 		const source = readFileSync(path.join(repoRoot, file), 'utf8')
 		if (!source.includes('border-')) return []

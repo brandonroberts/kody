@@ -7,11 +7,11 @@ import { createDefaultEnsureDevDeps, ensureDev } from './ensure-dev.ts'
 import { isExecutedDirectly } from './node-runtime.ts'
 
 const repoRoot = path.resolve(import.meta.dirname, '..')
-export const mockupsDir = path.join(repoRoot, 'packages/worker/start/mockups')
+export const mockupsDir = path.join(repoRoot, 'packages/worker/angular/mockups')
 export const mockupOutputRoot = path.join(repoRoot, '.tmp/mockups')
 
 const usage =
-	'usage: npm run mockup -- <name|file.mockup.tsx> [--states a,b] [--only light-desktop,dark-mobile] [--signed-in] [--keep-focus]'
+	'usage: npm run mockup -- <name|file.mockup.ts> [--states a,b] [--only light-desktop,dark-mobile] [--signed-in] [--keep-focus]'
 
 export const mockupVariants = [
 	{

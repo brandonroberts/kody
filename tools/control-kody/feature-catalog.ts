@@ -99,6 +99,8 @@ export const featureCatalog: ReadonlyArray<Feature> = [
 		file: 'account.md',
 		prefixes: [
 			'/account',
+			'/account/overview',
+			'/account/delete',
 			'/account/security',
 			'/account/notifications',
 			'/account/data',
@@ -130,9 +132,12 @@ export const featureCatalog: ReadonlyArray<Feature> = [
 		title: 'Packages',
 		file: 'packages.md',
 		prefixes: [
+			'/account/apps',
 			'/account/packages',
 			'/account/packages.json',
 			'/account/repos',
+			'/account/repositories',
+			'/account/skills',
 			'/@{$username}',
 			'/@{$orgSlug}/-/packages',
 			'/@{$orgSlug}/-/skills',
@@ -156,6 +161,7 @@ export const featureCatalog: ReadonlyArray<Feature> = [
 			'/@{$orgSlug}/-/secrets',
 			'/@{$orgSlug}/-/credentials',
 			'/@{$orgSlug}/-/secret-providers',
+			'/@{$orgSlug}/-/values',
 		],
 	},
 	{
@@ -199,6 +205,7 @@ export const featureCatalog: ReadonlyArray<Feature> = [
 		title: 'Files',
 		file: 'files.md',
 		prefixes: [
+			'/account/files',
 			'/@{$orgSlug}/-/files',
 			'/files/invites',
 			'/html-preview',
@@ -237,7 +244,7 @@ export const featureCatalog: ReadonlyArray<Feature> = [
 		id: 'follows',
 		title: 'Follows',
 		file: 'follows.md',
-		prefixes: ['/@{$orgSlug}/-/follows'],
+		prefixes: ['/account/follows', '/@{$orgSlug}/-/follows'],
 	},
 	{
 		id: 'activity',
@@ -379,7 +386,7 @@ const exemptRoutePrefixes: ReadonlyArray<{
 // This is source inspection for the CLI, not a second route matcher.
 function extractNativePaths(source: string) {
 	const inventory = source.match(
-		/export interface FileRoutesByFullPath \{([\s\S]*?)\n\}/,
+		/export (?:interface|type) FileRoutesByFullPath(?:\s*=)?\s*\{([\s\S]*?)\n\}/,
 	)?.[1]
 	if (!inventory)
 		throw new Error('Missing generated FileRoutesByFullPath inventory')
@@ -599,6 +606,13 @@ function inventoryHasRoute(
 	notePath: string,
 ): boolean {
 	if (routePaths.includes(notePath)) return true
+	// Optional segment syntax `{-$param}` matches when both base and `/$param` exist
+	const optionalMatch = /^(.+)\/\{-\$([A-Za-z_][\w]*)\}$/.exec(notePath)
+	if (optionalMatch) {
+		const base = optionalMatch[1]!
+		const withParam = `${base}/$${optionalMatch[2]!}`
+		if (routePaths.includes(base) && routePaths.includes(withParam)) return true
+	}
 	// Allow notes to cite a prefix that owns splat children
 	return routePaths.some(
 		(routePath) =>

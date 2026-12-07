@@ -9,6 +9,9 @@
 		"jsx": "react-jsx",
 		"jsxImportSource": "remix/component",
 		"paths": {
+			"#angular/http-entry.ts": [
+				"./packages/worker/src/angular-http-entry-bridge.d.ts"
+			],
 			"@modelcontextprotocol/sdk": ["./node_modules/@modelcontextprotocol/sdk"],
 			"@modelcontextprotocol/sdk/*": [
 				"./node_modules/@modelcontextprotocol/sdk/*"
@@ -28,6 +31,8 @@
 		"./packages/worker/src/mcp/mcp-server.mcp-e2e.test.ts",
 		"./packages/worker/worker-configuration.d.ts",
 		"./packages/worker/env.d.ts",
+		"./packages/worker/virtual-modules.d.ts",
+		"./packages/worker/client/types/kody-app-commit-sha.d.ts",
 		"./packages/worker/src/**/*.d.ts"
 	]
 }

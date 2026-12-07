@@ -67,7 +67,9 @@ export function checkErrorAgentPromptSurfaces(cwd = processCwd()) {
 		}
 		const usesPrimitive =
 			source.includes(errorAgentPromptMarker) ||
-			/error-agent-prompt(?:-button|-presets)?(?:\.tsx?)?['"]/.test(source)
+			/error-agent-prompt(?:-button(?:\.component)?|-presets)?(?:\.tsx?)?['"]/.test(
+				source,
+			)
 		if (!usesPrimitive) {
 			issues.push(
 				`${relative} is listed as an agent-blind error surface but does not import the error-agent-prompt primitive or stamp "${errorAgentPromptMarker}". Import buildErrorAgentPrompt / ErrorAgentPromptButton / renderErrorAgentPromptStaticHtml and stamp the marker.`,

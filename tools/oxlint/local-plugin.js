@@ -22,7 +22,7 @@ const EXAMPLE_IDENTIFIER = '__oxlint_plugin_example__'
 const CLIENT_ROUTE_FILE_PATTERN =
 	/(^|\/)packages\/worker\/client\/routes\/.+\.(ts|tsx)$/
 const PAGE_READ_ROUTE_FILE_PATTERN =
-	/(^|\/)packages\/worker\/start\/routes\/.+\.(ts|tsx)$/
+	/(^|\/)packages\/worker\/angular\/routes\/.+\.(ts|tsx)$/
 const TEST_FILE_PATTERN = /\.(?:test|spec)\.[^.]+$/
 const SHARED_LOADER_DATA_TYPE_NAMES = new Set([
 	'AccountSecretListItem',
@@ -679,7 +679,7 @@ const noRawFormControlRule = {
 				const tag = node.name.name
 				if (tag !== 'input' && tag !== 'select' && tag !== 'textarea') return
 				const filename = context.filename
-				if (!/\/packages\/worker\/(start|client)\//.test(filename)) return
+				if (!/\/packages\/worker\/(angular|client)\//.test(filename)) return
 				if (/\.test\.tsx?$/.test(filename)) return
 				if (formControlComponentFiles.some((file) => filename.endsWith(file))) {
 					return
@@ -726,7 +726,7 @@ const noRawDialogRule = {
 					return
 				}
 				const filename = context.filename
-				if (!/\/packages\/worker\/(start|client)\//.test(filename)) return
+				if (!/\/packages\/worker\/(angular|client)\//.test(filename)) return
 				if (/\.test\.tsx?$/.test(filename)) return
 				context.report({ node, messageId: 'useDialog' })
 			},
@@ -802,7 +802,7 @@ const noRawTableRule = {
 					return
 				}
 				const filename = context.filename
-				if (!/\/packages\/worker\/(start|client)\//.test(filename)) return
+				if (!/\/packages\/worker\/(angular|client)\//.test(filename)) return
 				if (/\.test\.tsx?$/.test(filename)) return
 				context.report({ node, messageId: 'useTable' })
 			},
@@ -845,7 +845,7 @@ const noRawOverlayRule = {
 	createOnce(context) {
 		function check(node, owner, what) {
 			const filename = context.filename
-			if (!/\/packages\/worker\/(start|client)\//.test(filename)) return
+			if (!/\/packages\/worker\/(angular|client)\//.test(filename)) return
 			if (/\.test\.tsx?$/.test(filename)) return
 			if (filename.endsWith(`/start/components/${owner}.tsx`)) return
 			context.report({ node, messageId: 'useShared', data: { owner, what } })
@@ -941,7 +941,7 @@ const HAIRLINE_PX = 2
 
 function isStartOrClientSource(filename) {
 	return (
-		/\/packages\/worker\/(start|client)\//.test(filename) &&
+		/\/packages\/worker\/(angular|client)\//.test(filename) &&
 		!/\.test\.tsx?$/.test(filename)
 	)
 }
@@ -1088,7 +1088,7 @@ function sideBorderCorners(name) {
 
 function isAccentEdgeSource(filename) {
 	return (
-		/\/packages\/worker\/(start|client|universal)\//.test(filename) &&
+		/\/packages\/worker\/(angular|client|universal)\//.test(filename) &&
 		!/\.test\.tsx?$/.test(filename) &&
 		!ACCENT_EDGE_PRIMITIVE_FILE.test(filename)
 	)

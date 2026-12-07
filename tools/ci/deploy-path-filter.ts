@@ -30,7 +30,7 @@ import apiWorkerBundleInputs from './api-worker-bundle-inputs.json' with { type:
 
 const originOnlyPathPrefixes = [
 	'packages/worker/client/',
-	'packages/worker/start/',
+	'packages/worker/angular/',
 	'packages/worker/public/',
 	'packages/worker/src/app/client-entry-assets',
 	'packages/worker/src/blog/posts/',

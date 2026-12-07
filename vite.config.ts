@@ -78,7 +78,7 @@ function kodyAngularClientManifestPlugin(command: 'serve' | 'build'): Plugin {
 			? {
 					dev: true,
 					scripts: ['/@vite/client', '/packages/worker/angular/main.ts'],
-					styles: [],
+					styles: ['/packages/worker/angular/styles/primitives.css'],
 					preloads: [],
 				}
 			: {
@@ -211,8 +211,46 @@ function scopeAngularPlugins(plugins: Array<Plugin>): Array<Plugin> {
 			plugin.transform &&
 			typeof plugin.transform === 'object'
 		) {
+			const originalConfig = plugin.config
 			return {
 				...plugin,
+				async config(userConfig, env) {
+					const resolved =
+						typeof originalConfig === 'function'
+							? await originalConfig.call(this, userConfig, env)
+							: originalConfig &&
+								  typeof originalConfig === 'object' &&
+								  'handler' in originalConfig
+								? await originalConfig.handler.call(this, userConfig, env)
+								: undefined
+					const rolldownPlugins = (
+						resolved as {
+							optimizeDeps?: {
+								rolldownOptions?: { plugins?: Array<unknown> }
+							}
+						} | null
+					)?.optimizeDeps?.rolldownOptions?.plugins
+					if (rolldownPlugins && rolldownPlugins.length > 0) {
+						return {
+							...resolved,
+							environments: {
+								...(
+									resolved as {
+										environments?: Record<string, unknown>
+									}
+								)?.environments,
+								ssr: {
+									optimizeDeps: {
+										rolldownOptions: {
+											plugins: rolldownPlugins,
+										},
+									},
+								},
+							},
+						}
+					}
+					return resolved
+				},
 				transform: {
 					...plugin.transform,
 					filter: {
@@ -222,7 +260,7 @@ function scopeAngularPlugins(plugins: Array<Plugin>): Array<Plugin> {
 								/node_modules/,
 								'type=script',
 								'@ng/component',
-								/\/packages\/worker\/angular\/(?:server\.ts|http-entry\.ts|server\/|http-routes\/)/,
+								/\/packages\/worker\/angular\/(?:server\.ts|http-entry\.ts|perf-probe\.ts|server\/|http-routes\/)/,
 							],
 						},
 					},
@@ -236,6 +274,10 @@ function scopeAngularPlugins(plugins: Array<Plugin>): Array<Plugin> {
 		) {
 			return {
 				...plugin,
+				// Cloudflare's dev workerd runner executes SSR modules in `serve`
+				// mode; keep the Angular linker active for `fesm20*` packages so
+				// partial-Ivy libraries never fall back to JIT compilation.
+				apply: undefined,
 				transform: {
 					...plugin.transform,
 					filter: {
@@ -345,15 +387,27 @@ export default defineConfig(async ({ command }) => {
 			.map((value) => value?.trim().toLowerCase() ?? '')
 			.find((value) => /^[a-f0-9]{40}$/.test(value)) ?? ''
 
+	const outDirRoot = process.env.KODY_VITE_OUTDIR ?? 'dist'
+
 	return {
 		base: '/',
 		publicDir: 'packages/worker/public',
+		// `@analogjs/vite-plugin-angular` defaults `config.oxc` to `false`, which
+		// disables Vite's TS transform for auxiliary/backend workers in dev mode
+		// since `scopeAngularPlugins` restricts ngtsc to Angular client/page files.
+		// Keep oxc enabled everywhere except the ngtsc-owned Angular tree.
+		oxc: {
+			exclude: [
+				/\/packages\/worker\/angular\/(?!server\.ts|http-entry\.ts|perf-probe\.ts|server\/|http-routes\/).*\.ts(?:\?|$)/,
+			],
+		},
 		define: {
 			__KODY_APP_COMMIT_SHA__: JSON.stringify(bakedAppCommitSha),
 		},
 		environments: {
 			client: {
 				build: {
+					outDir: path.join(outDirRoot, 'client'),
 					rolldownOptions: {
 						input: {
 							main: path.resolve(root, 'packages/worker/angular/main.ts'),
@@ -371,6 +425,7 @@ export default defineConfig(async ({ command }) => {
 			ssr: {
 				// Keep server mappings under Cloudflare's aggregate upload limit.
 				build: {
+					outDir: path.join(outDirRoot, 'server'),
 					rolldownOptions: {
 						output: {
 							sourcemapExcludeSources: true,
@@ -391,7 +446,7 @@ export default defineConfig(async ({ command }) => {
 		},
 		build: {
 			sourcemap: true,
-			outDir: process.env.KODY_VITE_OUTDIR ?? 'dist',
+			outDir: outDirRoot,
 		},
 		plugins: [
 			officeViewers(),

@@ -4,10 +4,10 @@ import path from 'node:path'
 import { afterAll, expect, test } from 'vitest'
 
 const repoRoot = path.resolve(import.meta.dirname, '../..')
-// The rule only runs on worker start, client, and universal sources.
+// The rule only runs on worker angular, client, and universal sources.
 const fixtureDir = path.join(
 	repoRoot,
-	'packages/worker/start/.tmp-oxlint-accent-edge-fixtures',
+	'packages/worker/client/.tmp-oxlint-accent-edge-fixtures',
 )
 
 afterAll(async () => {
