@@ -663,3 +663,55 @@ export const signOut = defineServerFn({
 		return { ok: true as const }
 	},
 })
+
+export const setExperiment = defineServerFn({
+	id: 'account/setExperiment',
+	method: 'POST',
+	input: z.object({
+		experiment: z.string().min(1),
+		enabled: z.boolean(),
+	}),
+	handler: async (data, ctx) => {
+		const [{ selfServeExperimentIds }, { setWebsiteExperiment }] =
+			await Promise.all([
+				import('#universal/feature-flags/experiments.ts'),
+				import('#app/experiment-opt-in.ts'),
+			])
+		if (
+			!(selfServeExperimentIds as ReadonlyArray<string>).includes(
+				data.experiment,
+			)
+		) {
+			throw new Error(`Unknown experiment: ${data.experiment}`)
+		}
+		return withWebsiteMutation(ctx, {}, (context) =>
+			setWebsiteExperiment({
+				...context,
+				experiment: data.experiment as (typeof selfServeExperimentIds)[number],
+				enabled: data.enabled,
+			}),
+		)
+	},
+})
+
+export const loadIntegrationPlatformCatalog = defineServerFn({
+	id: 'account/loadIntegrationPlatformCatalog',
+	method: 'GET',
+	input: z.object({ orgSlug: z.string().regex(/^[a-zA-Z0-9_-]+$/) }),
+	handler: async (data, ctx) => {
+		const [{ loadPlatformIntegrationCatalog }, { ownerIdFromCaller }] =
+			await Promise.all([
+				import('#app/platform-integration-catalog.ts'),
+				import('#worker/request-context/owner-id.ts'),
+			])
+		const { bindings, user } = await loadScopedCollection(ctx, {
+			orgSlug: data.orgSlug,
+			section: 'integrations',
+			returnTo: routes.orgIntegrations.href({ orgSlug: data.orgSlug }),
+		})
+		return loadPlatformIntegrationCatalog({
+			env: bindings,
+			userId: ownerIdFromCaller({ request: user.request, user: user.mcpUser }),
+		})
+	},
+})

@@ -606,8 +606,57 @@ html.is-settled {
 	opacity: 0.6;
 }
 
+[data-navigation-progress] {
+	position: fixed;
+	top: 0;
+	left: 0;
+	width: 100%;
+	height: 3px;
+	z-index: 9999;
+	pointer-events: none;
+	background-color: transparent;
+}
+
+[data-navigation-progress] > div {
+	height: 100%;
+	width: 100%;
+	transform: scaleX(0.92);
+	transform-origin: left;
+	background-color: var(--color-primary);
+	opacity: 1;
+	transition:
+		transform 12s cubic-bezier(0.08, 0.65, 0.2, 1),
+		opacity 400ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+[data-navigation-progress] > div.kody-nav-progress-bar--complete {
+	transform: scaleX(1);
+	opacity: 1;
+	transition:
+		transform 200ms cubic-bezier(0.16, 1, 0.3, 1),
+		opacity 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+[data-navigation-progress] > div.kody-nav-progress-bar--fading {
+	transform: scaleX(1);
+	opacity: 0;
+	transition:
+		transform 200ms cubic-bezier(0.16, 1, 0.3, 1),
+		opacity 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@starting-style {
+	[data-navigation-progress] > div {
+		transform: scaleX(0);
+		opacity: 0;
+	}
+}
+
 @media (prefers-reduced-motion: reduce) {
 	#main {
+		transition: none;
+	}
+	[data-navigation-progress] > div {
 		transition: none;
 	}
 }

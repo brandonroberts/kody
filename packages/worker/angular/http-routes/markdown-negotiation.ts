@@ -28,6 +28,41 @@ const acquisitionMarkdownPaths = new Set([
 ])
 
 /**
+ * Returns true when `pathname` serves Markdown for `Accept: text/markdown`
+ * requests, so HTML responses for the same path must carry `Vary: Accept`.
+ */
+export function isMarkdownNegotiablePath(pathname: string): boolean {
+	if (
+		pathname === '/' ||
+		pathname === '/docs' ||
+		pathname === '/docs/' ||
+		pathname === '/docs/connect' ||
+		acquisitionMarkdownPaths.has(pathname)
+	) {
+		return true
+	}
+	const docSlugMatch = /^\/docs\/([^/]+)$/.exec(pathname)
+	if (
+		docSlugMatch &&
+		docSlugMatch[1] !== 'llms.txt' &&
+		!docSlugMatch[1]!.endsWith('.md')
+	) {
+		return Boolean(decodeSegment(docSlugMatch[1]!))
+	}
+	const blogSlugMatch = /^\/blog\/([^/]+)$/.exec(pathname)
+	if (
+		blogSlugMatch &&
+		blogSlugMatch[1] !== 'rss.xml' &&
+		blogSlugMatch[1] !== 'category' &&
+		blogSlugMatch[1] !== 'series' &&
+		!blogSlugMatch[1]!.endsWith('.md')
+	) {
+		return Boolean(decodeSegment(blogSlugMatch[1]!))
+	}
+	return false
+}
+
+/**
  * Handles `Accept: text/markdown` content negotiation on public document routes.
  * Returns `null` when the caller prefers HTML so Angular SSR renders the page.
  */

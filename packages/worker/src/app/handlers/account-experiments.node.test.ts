@@ -1,14 +1,11 @@
 import type * as accountExperimentsData from '#app/account-experiments-data.ts'
 import { logAuditEventSpy } from '#worker/test-support/audit-log-spy.ts'
 import { ownerIdFromStored } from '@kody-internal/shared/owner-person-ids.ts'
-import type * as CloudflareWorkers from 'cloudflare:workers'
 import { expect, test, vi } from 'vitest'
-import { loadExperimentsPage } from '../../../start/server/account-collections.ts'
 import { testAccountExperimentsApiHandler } from './account-experiments.test-support.ts'
 
 const mockModule = vi.hoisted(() => ({
 	readAuthenticatedAppUser: vi.fn(),
-	requireAuthenticatedPageUser: vi.fn(),
 	loadAccountExperimentsData: vi.fn(),
 	setExperimentsOptIn: vi.fn<typeof accountExperimentsData.setExperimentsOptIn>(
 		async () => undefined,
@@ -20,11 +17,6 @@ vi.mock('#app/authenticated-user.ts', () => ({
 		mockModule.readAuthenticatedAppUser(...args),
 }))
 
-vi.mock('#app/page-auth.ts', () => ({
-	requireAuthenticatedPageUser: (...args: Array<unknown>) =>
-		mockModule.requireAuthenticatedPageUser(...args),
-}))
-
 vi.mock('#app/account-experiments-data.ts', () => ({
 	loadAccountExperimentsData: (...args: Array<unknown>) =>
 		mockModule.loadAccountExperimentsData(...args),
@@ -32,24 +24,6 @@ vi.mock('#app/account-experiments-data.ts', () => ({
 		...args: Parameters<typeof accountExperimentsData.setExperimentsOptIn>
 	) => mockModule.setExperimentsOptIn(...args),
 }))
-
-vi.mock('@tanstack/react-start', async () => ({
-	createServerOnlyFn: <T>(fn: T) => fn,
-	createServerFn: (
-		await import('#worker/test-support/start-server-function.ts')
-	).createTestServerFn,
-}))
-vi.mock('cloudflare:workers', async (importOriginal) => ({
-	...(await importOriginal<typeof CloudflareWorkers>()),
-	env: { APP_DB: {}, COOKIE_SECRET: 'test' },
-}))
-vi.mock('@tanstack/react-start/server', () => ({
-	getRequest: () => new Request('https://kody.example/_serverFn/experiments'),
-	setResponseHeader: vi.fn(),
-}))
-vi.mock('#app/env.ts', () => ({ getEnv: (env: unknown) => env }))
-vi.mock('#app/auth-session.ts', () => ({ setAuthSessionSecret: vi.fn() }))
-vi.mock('#app/org-request-binding.ts', () => ({}))
 
 function createEnv() {
 	return {
@@ -77,33 +51,6 @@ function createUser() {
 		},
 	}
 }
-
-test('native experiments loader requires authentication and returns persisted opt-in state', async () => {
-	const loginRedirect = new Response(null, {
-		status: 302,
-		headers: { Location: '/login' },
-	})
-	mockModule.requireAuthenticatedPageUser.mockResolvedValueOnce(loginRedirect)
-	await expect(loadExperimentsPage({ data: {} })).rejects.toMatchObject({
-		options: { href: '/login', statusCode: 302 },
-	})
-	mockModule.requireAuthenticatedPageUser.mockResolvedValueOnce(createUser())
-	mockModule.loadAccountExperimentsData.mockResolvedValueOnce({
-		ok: true,
-		experimentsOptIn: false,
-		experiments: [],
-	})
-	const result = await loadExperimentsPage({ data: {} })
-	expect(result.payload).toEqual({
-		ok: true,
-		experimentsOptIn: false,
-		experiments: [],
-	})
-	expect(mockModule.loadAccountExperimentsData).toHaveBeenCalledWith({
-		db: expect.anything(),
-		userId: 7,
-	})
-})
 
 test('account experiments API persists opt-in and opt-out with audit', async () => {
 	const env = createEnv()

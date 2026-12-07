@@ -34,7 +34,10 @@ async function jobsScope(
 	return { env: bindings, user }
 }
 
-function readJsonRecord(value: string): Record<string, unknown> | null {
+function readJsonRecord(
+	value: string | Record<string, unknown>,
+): Record<string, unknown> | null {
+	if (typeof value !== 'string') return value
 	try {
 		const parsed = JSON.parse(value) as unknown
 		return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
@@ -120,7 +123,7 @@ export const setJobKillSwitch = defineServerFn({
 				requireOperationResult(
 					await setAccountJobKillSwitch({
 						...context,
-						jobId: data.jobId,
+						id: data.jobId,
 						killSwitchEnabled: data.killSwitchEnabled,
 					}),
 				),
@@ -140,7 +143,7 @@ export const runJobNow = defineServerFn({
 			{ scope: data.orgSlug ? { orgSlug: data.orgSlug } : undefined },
 			async (context) =>
 				requireOperationResult(
-					await runAccountJobNow({ ...context, jobId: data.jobId }),
+					await runAccountJobNow({ ...context, id: data.jobId }),
 				),
 		),
 })

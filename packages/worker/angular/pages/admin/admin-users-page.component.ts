@@ -22,6 +22,7 @@ import {
 	KodyLoadingIndicatorComponent,
 	KodySectionComponent,
 	KodySelectComponent,
+	KodySelectDirective,
 	KodySiteLinkComponent,
 	KodyStackComponent,
 	KodyTableComponent,
@@ -86,6 +87,7 @@ import {
 		KodyLoadingIndicatorComponent,
 		KodySectionComponent,
 		KodySelectComponent,
+		KodySelectDirective,
 		KodySiteLinkComponent,
 		KodyStackComponent,
 		KodyTableComponent,
@@ -339,6 +341,7 @@ import {
 									<kody-stack gap="xs">
 										<h2 style="margin: 0">@{{ detail.username }}</h2>
 										<span class="admin-muted">{{ detail.email }}</span>
+										<span class="admin-muted">Account metadata only</span>
 									</kody-stack>
 									<kody-button variant="ghost" size="xs" href="/admin/users">
 										Close
@@ -446,39 +449,57 @@ import {
 								</kody-section>
 
 								<kody-section title="Roles" [headingLevel]="4">
-									<kody-inline gap="xs">
-										@for (role of detail.roles; track role) {
-											<kody-badge tone="accent">{{ role }}</kody-badge>
-											<kody-button
-												variant="ghost"
-												size="xs"
-												[pending]="userMutationBusy()"
-												(clicked)="revokeRole(detail.stableUserId, role)"
-											>
-												Revoke
-											</kody-button>
-										} @empty {
-											<span class="admin-muted">No roles assigned.</span>
-										}
-									</kody-inline>
+									@if (detail.roles.length === 0) {
+										<p class="admin-muted">No roles assigned.</p>
+									} @else {
+										<p class="admin-meta-value">
+											{{ detail.roles.join(', ') }}
+										</p>
+									}
 									<kody-inline gap="sm" align="end">
-										<kody-select
-											size="sm"
-											ariaLabel="Role to assign"
-											[value]="selectedRoleToAssign()"
-											(valueChange)="selectedRoleToAssign.set($event)"
-										>
-											@for (role of availableRoles(); track role) {
-												<option [value]="role">{{ role }}</option>
-											}
-										</kody-select>
+										<div class="admin-meta-item">
+											<label
+												class="kody-field-label"
+												for="admin-user-role-select"
+											>
+												Role
+											</label>
+											<select
+												id="admin-user-role-select"
+												kodySelect
+												size="sm"
+												[value]="selectedRoleToAssign()"
+												(change)="
+													selectedRoleToAssign.set($any($event.target).value)
+												"
+											>
+												@for (role of availableRoles(); track role) {
+													<option
+														[value]="role"
+														[selected]="role === selectedRoleToAssign()"
+													>
+														{{ role }}
+													</option>
+												}
+											</select>
+										</div>
 										<kody-button
 											variant="secondary"
 											size="sm"
+											[disabled]="hasSelectedRole(detail)"
 											[pending]="userMutationBusy()"
 											(clicked)="assignSelectedRole(detail.stableUserId)"
 										>
-											Assign role
+											Assign
+										</kody-button>
+										<kody-button
+											variant="ghost"
+											size="sm"
+											[disabled]="!hasSelectedRole(detail)"
+											[pending]="userMutationBusy()"
+											(clicked)="removeSelectedRole(detail.stableUserId)"
+										>
+											Remove
 										</kody-button>
 									</kody-inline>
 								</kody-section>
@@ -934,14 +955,22 @@ export class AdminUsersPageComponent {
 		})
 	}
 
+	protected hasSelectedRole(detail: AdminUserListItem): boolean {
+		return detail.roles.includes(this.selectedRoleToAssign() as RoleName)
+	}
+
 	protected assignSelectedRole(stableUserId: string): void {
 		const role = this.selectedRoleToAssign() as RoleName
 		this.runUserMutation.mutate({
 			id: assignAdminUserRoleRpc.id,
 			input: { stableUserId, role },
 			roleChange: { stableUserId, role, action: 'assign' },
-			successMessage: `Assigned role "${role}".`,
+			successMessage: `Assigned ${role} role.`,
 		})
+	}
+
+	protected removeSelectedRole(stableUserId: string): void {
+		this.revokeRole(stableUserId, this.selectedRoleToAssign() as RoleName)
 	}
 
 	protected revokeRole(stableUserId: string, role: RoleName): void {
@@ -949,7 +978,7 @@ export class AdminUsersPageComponent {
 			id: removeAdminUserRoleRpc.id,
 			input: { stableUserId, role },
 			roleChange: { stableUserId, role, action: 'revoke' },
-			successMessage: `Revoked role "${role}".`,
+			successMessage: `Removed ${role} role.`,
 		})
 	}
 

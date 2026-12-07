@@ -2,10 +2,15 @@ import {
 	ChangeDetectionStrategy,
 	Component,
 	computed,
+	effect,
 	inject,
 	input,
 } from '@angular/core'
 import { ActivatedRoute, Router } from '@angular/router'
+import {
+	isRouteNotFoundError,
+	KODY_RESPONSE_STATE,
+} from '#angular/core/index.ts'
 import { buildPermissionDeniedErrorAgentPrompt } from '#universal/error-agent-prompt-presets.ts'
 import { orgGrantsPath, orgMembersPath } from '#universal/org-pages.ts'
 import {
@@ -16,11 +21,12 @@ import { routes } from '#universal/routes.ts'
 import { KodyButtonComponent } from './button.component.ts'
 import { KodyErrorAgentPromptButtonComponent } from './error-agent-prompt-button.component.ts'
 import { KodyInternalErrorPageComponent } from './internal-error-page.component.ts'
+import { KodyNotFoundPageComponent } from './not-found-page.component.ts'
 
 /**
- * Route error boundary view: expected `PermissionDeniedError`s render a 403
- * explainer with org Grants/Members links; unexpected failures render
- * `KodyInternalErrorPageComponent`.
+ * Route error boundary view: `RouteNotFoundError` renders a 404 page; expected
+ * `PermissionDeniedError`s render a 403 explainer with org Grants/Members
+ * links; unexpected failures render `KodyInternalErrorPageComponent`.
  */
 @Component({
 	selector: 'kody-route-error-page',
@@ -28,10 +34,13 @@ import { KodyInternalErrorPageComponent } from './internal-error-page.component.
 		KodyButtonComponent,
 		KodyErrorAgentPromptButtonComponent,
 		KodyInternalErrorPageComponent,
+		KodyNotFoundPageComponent,
 	],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	template: `
-		@if (deniedInfo(); as denied) {
+		@if (isNotFound()) {
+			<kody-not-found-page />
+		} @else if (deniedInfo(); as denied) {
 			<section
 				data-testid="permission-denied-page"
 				class="kody-illustrated-error-page"
@@ -80,12 +89,19 @@ import { KodyInternalErrorPageComponent } from './internal-error-page.component.
 export class KodyRouteErrorPageComponent {
 	private readonly router = inject(Router, { optional: true })
 	private readonly route = inject(ActivatedRoute, { optional: true })
+	private readonly responseState = inject(KODY_RESPONSE_STATE, {
+		optional: true,
+	})
 
 	readonly error = input.required<unknown>()
 	readonly orgSlug = input<string | null | undefined>(undefined)
 	readonly pathname = input<string | undefined>(undefined)
 
 	protected readonly homeHref = routes.home.href()
+
+	protected readonly isNotFound = computed(() =>
+		isRouteNotFoundError(this.error()),
+	)
 
 	protected readonly resolvedPath = computed(() => {
 		const explicit = this.pathname()
@@ -124,6 +140,26 @@ export class KodyRouteErrorPageComponent {
 			}),
 		}
 	})
+
+	constructor() {
+		effect(() => {
+			if (!this.responseState) return
+			const err = this.error()
+			if (!err) return
+			if (isRouteNotFoundError(err)) {
+				if (this.responseState.status === 200) {
+					this.responseState.status = 404
+				}
+				return
+			}
+			if (isPermissionDeniedError(err)) {
+				this.responseState.status = 403
+			}
+			if (!this.responseState.errors.includes(err)) {
+				this.responseState.errors.push(err)
+			}
+		})
+	}
 
 	protected grantsHref(slug: string): string {
 		return orgGrantsPath(slug)

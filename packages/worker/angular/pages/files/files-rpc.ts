@@ -468,6 +468,7 @@ export type LoadPublicFileOutput =
 				id: string
 				name: string
 				mediaType: string
+				parentId?: string
 				encoding?: 'utf8' | 'base64'
 				content: string
 			}
@@ -484,6 +485,58 @@ export const loadPublicFileRpc = createRpcClient<
 	id: 'files/loadPublicFile',
 	method: 'GET',
 	skipDocumentActor: true,
+})
+
+export type PublicFileCopyScope = {
+	orgSlug: string
+	rootId: string
+	token: string
+	itemId: string
+}
+
+export type PreparePublicFileCopyOutput = {
+	ticket: string
+	count: number
+	name: string
+	destination: string
+	fileId: string
+}
+
+export type CopyPublicFileStepInput = {
+	ticket: string
+	index: number
+}
+
+export type CopyPublicFileStepOutput = {
+	ok: true
+}
+
+export type WebsiteSessionSummary = {
+	username?: string
+} | null
+
+export const preparePublicFileCopyRpc = createRpcClient<
+	PublicFileCopyScope,
+	PreparePublicFileCopyOutput
+>({
+	id: 'files/preparePublicFileCopy',
+	method: 'POST',
+})
+
+export const copyPublicFileStepRpc = createRpcClient<
+	CopyPublicFileStepInput,
+	CopyPublicFileStepOutput
+>({
+	id: 'files/copyPublicFileStep',
+	method: 'POST',
+})
+
+export const readWebsiteSessionInfoRpc = createRpcClient<
+	void,
+	WebsiteSessionSummary
+>({
+	id: 'shell/readWebsiteSessionInfo',
+	method: 'GET',
 })
 
 // ---------- Page Queries ----------

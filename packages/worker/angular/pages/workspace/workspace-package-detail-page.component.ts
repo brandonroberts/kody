@@ -1,11 +1,9 @@
-import { isPlatformServer } from '@angular/common'
 import {
 	ChangeDetectionStrategy,
 	Component,
 	computed,
 	effect,
 	inject,
-	PLATFORM_ID,
 	signal,
 } from '@angular/core'
 import { ActivatedRoute } from '@angular/router'
@@ -40,6 +38,8 @@ export type PackageDetailTab =
 	| 'collaborators'
 	| 'triggers'
 	| 'merge-requests'
+	| 'approve-publish'
+	| 'forks'
 
 const PACKAGE_TABS: ReadonlyArray<{
 	id: PackageDetailTab
@@ -313,6 +313,24 @@ const PACKAGE_TABS: ReadonlyArray<{
 									</p>
 								</section>
 							}
+							@case ('approve-publish') {
+								<section class="kody-card">
+									<h2 class="kody-card-title">Approve publish</h2>
+									<p class="kody-description">
+										Review pending publish approvals and capability changes for
+										this package.
+									</p>
+								</section>
+							}
+							@case ('forks') {
+								<section class="kody-card">
+									<h2 class="kody-card-title">Forks</h2>
+									<p class="kody-description">
+										Inspect workspace and community forks created from this
+										package.
+									</p>
+								</section>
+							}
 						}
 					}
 				</kody-stack>
@@ -325,7 +343,6 @@ export class WorkspacePackageDetailPageComponent {
 	private readonly headService = inject(DocumentHeadService)
 	private readonly rpc = injectRpcCaller()
 	private readonly queryClient = inject(QueryClient)
-	private readonly platformId = inject(PLATFORM_ID)
 	private readonly scopeStore = inject(MatchedPageScopeStore)
 
 	protected readonly tabs = PACKAGE_TABS
@@ -333,8 +350,7 @@ export class WorkspacePackageDetailPageComponent {
 
 	private readonly actorKey = computed(
 		() =>
-			this.scopeStore.getCommittedScope()?.actorKey ??
-			(isPlatformServer(this.platformId) ? null : readDocumentActorKey()),
+			this.scopeStore.getCommittedScope()?.actorKey ?? readDocumentActorKey(),
 	)
 
 	protected readonly orgSlug = computed(

@@ -11,6 +11,7 @@ import {
 	queryOptions,
 	type QueryClient,
 } from '@tanstack/angular-query'
+import type { OrgRole } from '@kody-internal/shared/request-context.ts'
 import { createRpcClient, injectRpcCaller } from './rpc-client.ts'
 
 export type ShellLoadInput = {
@@ -30,6 +31,7 @@ export type ShellData = {
 			slug: string
 			displayName?: string | null
 			personal?: boolean
+			role?: OrgRole | null
 		}>
 	} | null
 	buildId: string | null

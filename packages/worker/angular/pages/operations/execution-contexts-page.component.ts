@@ -13,6 +13,7 @@ import {
 	KodyAlertComponent,
 	KodyBadgeComponent,
 	KodyButtonComponent,
+	KodyDesktopMachinePanelComponent,
 	KodyInlineComponent,
 	KodyInputComponent,
 	KodyLoadingIndicatorComponent,
@@ -41,6 +42,7 @@ import {
 		KodyAlertComponent,
 		KodyBadgeComponent,
 		KodyButtonComponent,
+		KodyDesktopMachinePanelComponent,
 		KodyInlineComponent,
 		KodyInputComponent,
 		KodyLoadingIndicatorComponent,
@@ -125,6 +127,7 @@ import {
 						{{ query.error()?.message ?? 'Unable to load execution contexts.' }}
 					</kody-alert>
 				} @else {
+					<kody-desktop-machine-panel [orgSlug]="teamOrgSlug()" />
 					<div class="ops-grid">
 						<div class="ops-card">
 							@if (filteredContexts().length === 0) {
@@ -177,10 +180,10 @@ import {
 											variant="secondary"
 											size="sm"
 											[pending]="daemonMutation.isPending()"
-											pendingLabel="Pinging…"
-											(clicked)="runDaemonAction(current.id, 'ping')"
+											pendingLabel="Checking…"
+											(clicked)="runDaemonAction(current.id, 'problems')"
 										>
-											Ping daemon
+											Check status
 										</kody-button>
 										<kody-button
 											variant="secondary"
@@ -282,9 +285,22 @@ export class ExecutionContextsPageComponent {
 		return this.allContexts().find((item) => item.id === id) ?? null
 	})
 
+	readonly teamOrgSlug = computed<string | null>(() => {
+		const payload = this.query.data()?.payload as
+			| { personalOrg?: boolean; orgSlug?: string }
+			| undefined
+		if (!payload || payload.personalOrg) return null
+		return payload.orgSlug ?? (this.orgSlug() || null)
+	})
+
 	readonly chainEntries = computed<ReadonlyArray<ExecutionChainEntry>>(() => {
-		const raw = this.query.data()?.payload?.chain
-		return Array.isArray(raw) ? raw : []
+		const raw = this.query.data()?.payload?.chain as
+			| ReadonlyArray<ExecutionChainEntry>
+			| { entries?: ReadonlyArray<ExecutionChainEntry> }
+			| undefined
+		if (Array.isArray(raw)) return raw
+		if (raw && Array.isArray(raw.entries)) return raw.entries
+		return []
 	})
 
 	readonly hopRecordingMutation = injectMutation(() => ({
@@ -304,7 +320,7 @@ export class ExecutionContextsPageComponent {
 	readonly daemonMutation = injectMutation(() => ({
 		mutationFn: (input: {
 			contextId: string
-			action: 'ping' | 'restart' | 'stop'
+			action: 'pause' | 'resume' | 'restart' | 'update' | 'logs' | 'problems'
 		}) =>
 			this.rpc.call(
 				'execution-contexts/runExecutionContextDaemonAction',
@@ -328,11 +344,17 @@ export class ExecutionContextsPageComponent {
 	}))
 
 	readonly chainMutation = injectMutation(() => ({
-		mutationFn: (chain: ReadonlyArray<ExecutionChainEntry>) =>
-			this.rpc.call('execution-contexts/setExecutionChain', 'POST', {
+		mutationFn: (entries: ReadonlyArray<ExecutionChainEntry>) => {
+			const rawChain = this.query.data()?.payload?.chain as
+				| { strict?: boolean; updatedAt?: string | null }
+				| undefined
+			return this.rpc.call('execution-contexts/setExecutionChain', 'POST', {
 				orgSlug: this.orgSlug(),
-				chain,
-			}),
+				entries,
+				strict: Boolean(rawChain?.strict),
+				ifMatch: rawChain?.updatedAt ?? null,
+			})
+		},
 		onSuccess: () => {
 			void this.queryClient.invalidateQueries({
 				queryKey: ['page', this.scope().actorKey, 'loadExecutionContextsPage'],
@@ -359,7 +381,7 @@ export class ExecutionContextsPageComponent {
 
 	runDaemonAction(
 		contextId: string,
-		action: 'ping' | 'restart' | 'stop',
+		action: 'pause' | 'resume' | 'restart' | 'update' | 'logs' | 'problems',
 	): void {
 		this.daemonMutation.mutate({ contextId, action })
 	}

@@ -1,11 +1,21 @@
+import { isPlatformBrowser } from '@angular/common'
 import {
 	ChangeDetectionStrategy,
 	Component,
 	computed,
+	inject,
 	input,
 	output,
+	PLATFORM_ID,
 	signal,
 } from '@angular/core'
+import { QueryClient } from '@tanstack/angular-query'
+import {
+	injectRpcCaller,
+	KodyIntentPreloadDirective,
+	readDocumentActorKey,
+	wipeActorCaches,
+} from '#angular/core/index.ts'
 import { KodyButtonComponent } from './button.component.ts'
 import { KodyIconComponent, type IconName } from './icon.component.ts'
 import { KodyMarkComponent } from './kody-mark.component.ts'
@@ -24,17 +34,37 @@ export type WorkspaceNavItem = {
  * Signed-in workspace layout shell with collapsible sticky sidebar rail
  * (`compact` / `auto` / `show`), brand header, projected workspace switcher
  * (`[kodyWorkspaceSwitcher]`), primary navigation items, Resources & Admin
- * links, and `<main id="main" tabindex="-1" data-workspace-panel>`.
+ * links, account menu, and `<main id="main" tabindex="-1" data-workspace-panel>`.
  */
 @Component({
 	selector: 'kody-workspace-shell',
 	imports: [
 		KodyButtonComponent,
 		KodyIconComponent,
+		KodyIntentPreloadDirective,
 		KodyMarkComponent,
 		KodySiteLinkComponent,
 	],
 	changeDetection: ChangeDetectionStrategy.OnPush,
+	styles: `
+		.kody-workspace-account-wrap {
+			position: relative;
+		}
+		.kody-workspace-account-popover {
+			position: absolute;
+			left: 0;
+			bottom: calc(100% + 0.35rem);
+			z-index: 40;
+			min-width: 12rem;
+			padding: 0.4rem;
+			border: 1px solid var(--color-border);
+			border-radius: var(--radius-md, 0.5rem);
+			background: var(--color-surface);
+			box-shadow: 0 8px 24px rgb(0 0 0 / 0.16);
+			display: grid;
+			gap: 0.25rem;
+		}
+	`,
 	template: `
 		<div
 			data-workspace-layout=""
@@ -76,7 +106,10 @@ export type WorkspaceNavItem = {
 
 					<div class="kody-workspace-rail-scroll" data-workspace-scroll="">
 						@if (navItems().length > 0) {
-							<nav aria-label="Workspace" class="kody-workspace-rail-nav">
+							<nav
+								aria-label="Workspace sections"
+								class="kody-workspace-rail-nav"
+							>
 								@for (item of navItems(); track item.href) {
 									<kody-site-link
 										[href]="item.href"
@@ -114,6 +147,48 @@ export type WorkspaceNavItem = {
 					</div>
 
 					<div class="kody-workspace-rail-footer" data-rail-mode-bar="">
+						<div class="kody-workspace-account-wrap">
+							<kody-button
+								type="button"
+								variant="ghost"
+								size="xs"
+								testId="account-menu"
+								ariaLabel="Account menu"
+								[ariaExpanded]="accountMenuOpen()"
+								(clicked)="accountMenuOpen.set(!accountMenuOpen())"
+							>
+								<kody-icon name="user" size="14px" />
+								@if (isExpanded()) {
+									<span data-rail-label="">Account</span>
+								}
+							</kody-button>
+							@if (accountMenuOpen()) {
+								<div
+									class="kody-workspace-account-popover"
+									aria-label="Account menu"
+								>
+									<kody-site-link
+										href="/account"
+										kodyPreload="/account"
+										linkClass="kody-btn kody-btn--ghost kody-btn--sm"
+									>
+										Account settings
+									</kody-site-link>
+									<kody-button
+										type="button"
+										variant="ghost"
+										size="sm"
+										testId="org-switcher-logout"
+										[pending]="signingOut()"
+										pendingLabel="Signing out..."
+										[disabled]="signingOut()"
+										(clicked)="signOut()"
+									>
+										Sign out
+									</kody-button>
+								</div>
+							}
+						</div>
 						<div
 							role="group"
 							aria-label="Sidebar mode"
@@ -176,6 +251,10 @@ export type WorkspaceNavItem = {
 	`,
 })
 export class KodyWorkspaceShellComponent {
+	private readonly platformId = inject(PLATFORM_ID)
+	private readonly queryClient = inject(QueryClient, { optional: true })
+	private readonly rpc = injectRpcCaller()
+
 	readonly navItems = input<ReadonlyArray<WorkspaceNavItem>>([])
 	readonly showAdminLink = input<boolean>(false)
 	readonly fullPanel = input<boolean>(false)
@@ -186,6 +265,8 @@ export class KodyWorkspaceShellComponent {
 	protected readonly railMode = signal<WorkspaceRailMode>('auto')
 	protected readonly hovered = signal<boolean>(false)
 	protected readonly focused = signal<boolean>(false)
+	protected readonly accountMenuOpen = signal<boolean>(false)
+	protected readonly signingOut = signal<boolean>(false)
 
 	protected readonly isCompact = computed(() => this.railMode() === 'compact')
 	protected readonly isExpanded = computed(
@@ -206,6 +287,24 @@ export class KodyWorkspaceShellComponent {
 		const next = event.relatedTarget as Node | null
 		if (!rail || !next || !rail.contains(next)) {
 			this.focused.set(false)
+		}
+	}
+
+	protected async signOut(): Promise<void> {
+		this.signingOut.set(true)
+		try {
+			await this.rpc.call('account/signOut', 'POST', undefined)
+		} finally {
+			if (this.queryClient) {
+				await wipeActorCaches(
+					this.queryClient,
+					isPlatformBrowser(this.platformId) ? readDocumentActorKey() : null,
+					null,
+				)
+			}
+			if (isPlatformBrowser(this.platformId)) {
+				window.location.assign('/login')
+			}
 		}
 	}
 }

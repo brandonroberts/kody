@@ -12,15 +12,33 @@ import {
 	KodyButtonComponent,
 	KodyInlineComponent,
 	KodyInputComponent,
+	KodyPageSectionComponent,
 	KodySectionComponent,
 	KodyStackComponent,
 	KodyToolbarComponent,
 } from '#angular/components/index.ts'
 import {
+	createPageQuery,
+	createRpcClient,
 	DocumentHeadService,
 	injectMatchedPageScope,
 	navigatePresentationParams,
 } from '#angular/core/index.ts'
+import type { PlatformIntegrationCatalogItem } from '#universal/oauth-connect.ts'
+
+const rpcLoadIntegrationPlatformCatalog = createRpcClient<
+	{ orgSlug: string },
+	ReadonlyArray<PlatformIntegrationCatalogItem>
+>({
+	id: 'account/loadIntegrationPlatformCatalog',
+	method: 'GET',
+})
+
+const integrationPlatformCatalogQuery = createPageQuery(
+	'loadIntegrationPlatformCatalog',
+	rpcLoadIntegrationPlatformCatalog,
+	{ staleTime: 30_000, freshAuthorization: true },
+)
 
 @Component({
 	selector: 'kody-integrations-page',
@@ -30,6 +48,7 @@ import {
 		KodyButtonComponent,
 		KodyInlineComponent,
 		KodyInputComponent,
+		KodyPageSectionComponent,
 		KodySectionComponent,
 		KodyStackComponent,
 		KodyToolbarComponent,
@@ -41,6 +60,28 @@ import {
 			border: 1px solid var(--color-border);
 			border-radius: var(--radius-md, 0.75rem);
 			background: var(--color-surface);
+		}
+		.ops-catalog-list {
+			list-style: none;
+			margin: 0;
+			padding: 0;
+			display: grid;
+			gap: var(--space-sm, 0.75rem);
+		}
+		.ops-catalog-item {
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			gap: var(--space-md, 1rem);
+			padding: var(--space-sm, 0.75rem);
+			border: 1px solid var(--color-border);
+			border-radius: var(--radius-sm, 0.5rem);
+			background: var(--color-surface);
+		}
+		.ops-meta {
+			margin: 0;
+			color: var(--color-text-muted);
+			font-size: var(--font-size-sm, 0.875rem);
 		}
 	`,
 	template: `
@@ -65,6 +106,10 @@ import {
 							<strong>Workspace integrations</strong>
 							<kody-badge tone="accent">@{{ orgSlug() }}</kody-badge>
 						</kody-inline>
+						<p class="ops-meta">
+							Connect built-in providers or register custom OAuth apps so
+							packages can authenticate on behalf of your workspace.
+						</p>
 						@if (selectedIntegration(); as name) {
 							<p>
 								Inspecting integration: <strong>{{ name }}</strong>
@@ -85,6 +130,48 @@ import {
 					</kody-stack>
 				</div>
 			</kody-section>
+
+			<kody-page-section
+				label="Built-in integrations"
+				[loadWhenVisible]="true"
+				minBlockSize="1px"
+				[query]="catalogQueryOptions()"
+				[contentTemplate]="catalogTpl"
+			/>
+			<ng-template #catalogTpl let-items>
+				<div class="ops-card">
+					<kody-stack gap="sm">
+						<h2>Built-in integrations</h2>
+						@if (items.length === 0) {
+							<p class="ops-meta">
+								No additional built-in integrations available to connect right
+								now.
+							</p>
+						} @else {
+							<ul class="ops-catalog-list">
+								@for (item of items; track item.slug) {
+									<li class="ops-catalog-item">
+										<div>
+											<strong>{{ item.label }}</strong>
+											@if (item.description) {
+												<p class="ops-meta">{{ item.description }}</p>
+											}
+										</div>
+										<kody-button
+											variant="secondary"
+											size="sm"
+											[href]="item.connectHref"
+											[reloadDocument]="true"
+										>
+											Connect
+										</kody-button>
+									</li>
+								}
+							</ul>
+						}
+					</kody-stack>
+				</div>
+			</ng-template>
 		</kody-stack>
 	`,
 })
@@ -110,6 +197,12 @@ export class IntegrationsPageComponent {
 			this.routeParams().get('integrationName') ??
 			this.routeParams().get('appSlug') ??
 			null,
+	)
+
+	protected readonly catalogQueryOptions = computed(() =>
+		integrationPlatformCatalogQuery(this.scope().actorKey, {
+			orgSlug: this.orgSlug(),
+		}),
 	)
 
 	constructor() {

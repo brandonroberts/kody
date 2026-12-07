@@ -251,6 +251,7 @@ export const operationsRoutes: Routes = [
 				resolve: { page: credentialsResolver },
 				data: {
 					hasPageResolver: true,
+					createMode: true,
 					sessionVerification: 'page-data',
 					orgScope: { section: 'credentials' },
 					presentationSearchKeys: credentialPresentationSearchKeys,
@@ -279,6 +280,22 @@ export const operationsRoutes: Routes = [
 					orgScope: { section: 'credentials' },
 				},
 				loadComponent: loadCredentialsComponent,
+			},
+
+			// Org-scoped secret host approval landing
+			{
+				path: 'connect/secrets',
+				canActivate: [kodyRouteAccessGuard],
+				data: {
+					routeId: 'org-connect-secrets',
+					connectKind: 'secrets',
+					sessionVerification: 'required',
+					orgScope: { section: 'secrets' },
+				},
+				loadComponent: () =>
+					import('#angular/pages/auth/connect-pages.component.ts').then(
+						(m) => m.ConnectPageComponent,
+					),
 			},
 
 			// Secrets

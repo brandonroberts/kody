@@ -10,7 +10,10 @@ import {
 } from '#angular/core/index.ts'
 import {
 	orgAppsQuery,
+	orgBillingCheckoutQuery,
+	orgBillingMovePlanQuery,
 	orgBillingQuery,
+	orgBillingSuccessQuery,
 	orgGrantsQuery,
 	orgMembersQuery,
 	orgMemoriesQuery,
@@ -21,6 +24,7 @@ import {
 	orgSkillsQuery,
 	orgTeamsQuery,
 	orgUsageQuery,
+	packageFilesQuery,
 } from '../pages/workspace/workspace-rpc.ts'
 
 const ORG_SLUG_RE = /^[a-zA-Z0-9_-]+$/
@@ -31,6 +35,8 @@ const PACKAGE_DETAIL_TABS = new Set([
 	'triggers',
 	'files',
 	'merge-requests',
+	'approve-publish',
+	'forks',
 ])
 
 /**
@@ -182,6 +188,7 @@ export const workspaceRoutes: Routes = [
 					routeId: 'org-apps',
 					hasPageResolver: true,
 					sessionVerification: 'page-data',
+					presentationSearchKeys: ['view'],
 					orgScope: { section: 'apps' },
 				},
 				resolve: {
@@ -208,6 +215,7 @@ export const workspaceRoutes: Routes = [
 					routeId: 'org-skills',
 					hasPageResolver: true,
 					sessionVerification: 'page-data',
+					presentationSearchKeys: ['q', 'sort', 'pageSize', 'view', 'page'],
 					orgScope: { section: 'skills' },
 				},
 				resolve: {
@@ -234,7 +242,7 @@ export const workspaceRoutes: Routes = [
 					routeId: 'org-packages',
 					hasPageResolver: true,
 					sessionVerification: 'page-data',
-					orgScope: { section: 'packages' },
+					orgScope: {},
 				},
 				resolve: {
 					pageData: createKodyPageResolver({
@@ -262,7 +270,7 @@ export const workspaceRoutes: Routes = [
 					routeId: 'org-usage',
 					hasPageResolver: true,
 					sessionVerification: 'page-data',
-					orgScope: { section: 'usage' },
+					orgScope: {},
 				},
 				resolve: {
 					pageData: createKodyPageResolver({
@@ -273,6 +281,18 @@ export const workspaceRoutes: Routes = [
 										route.params['orgSlug'] ??
 										'',
 								),
+								credits: route.queryParams['credits']
+									? String(route.queryParams['credits'])
+									: null,
+								error: route.queryParams['error']
+									? String(route.queryParams['error'])
+									: null,
+								topup: route.queryParams['topup']
+									? String(route.queryParams['topup'])
+									: null,
+								sessionId: route.queryParams['session_id']
+									? String(route.queryParams['session_id'])
+									: null,
 							}),
 					}),
 				},
@@ -288,7 +308,7 @@ export const workspaceRoutes: Routes = [
 					routeId: 'org-billing',
 					hasPageResolver: true,
 					sessionVerification: 'page-data',
-					orgScope: { section: 'billing' },
+					orgScope: {},
 				},
 				resolve: {
 					pageData: createKodyPageResolver({
@@ -299,6 +319,53 @@ export const workspaceRoutes: Routes = [
 										route.params['orgSlug'] ??
 										'',
 								),
+								billing: route.queryParams['billing']
+									? String(route.queryParams['billing'])
+									: null,
+								error: route.queryParams['error']
+									? String(route.queryParams['error'])
+									: null,
+								code: route.queryParams['code']
+									? String(route.queryParams['code'])
+									: null,
+							}),
+					}),
+				},
+				loadComponent: () =>
+					import('../pages/workspace/workspace-billing-page.component.ts').then(
+						(m) => m.WorkspaceBillingPageComponent,
+					),
+			},
+			{
+				path: 'billing/checkout',
+				canActivate: [kodyRouteAccessGuard],
+				data: {
+					routeId: 'org-billing-checkout',
+					billingCheckout: true,
+					hasPageResolver: true,
+					sessionVerification: 'page-data',
+					orgScope: {},
+				},
+				resolve: {
+					pageData: createKodyPageResolver({
+						query: ({ actorKey, route }) =>
+							orgBillingCheckoutQuery(actorKey, {
+								orgSlug: String(
+									route.parent?.params['orgSlug'] ??
+										route.params['orgSlug'] ??
+										'',
+								),
+								plan: route.queryParams['plan']
+									? String(route.queryParams['plan'])
+									: null,
+								interval: route.queryParams['interval']
+									? String(route.queryParams['interval'])
+									: null,
+								promoCode: route.queryParams['promoCode']
+									? String(route.queryParams['promoCode'])
+									: route.queryParams['code']
+										? String(route.queryParams['code'])
+										: null,
 							}),
 					}),
 				},
@@ -313,13 +380,128 @@ export const workspaceRoutes: Routes = [
 				data: {
 					routeId: 'org-billing-success',
 					billingSuccess: true,
+					hasPageResolver: true,
 					preload: false,
 					sessionVerification: 'page-data',
-					orgScope: { section: 'billing' },
+					orgScope: {},
+				},
+				resolve: {
+					pageData: createKodyPageResolver({
+						query: ({ actorKey, route }) =>
+							orgBillingSuccessQuery(actorKey, {
+								orgSlug: String(
+									route.parent?.params['orgSlug'] ??
+										route.params['orgSlug'] ??
+										'',
+								),
+								sessionId: route.queryParams['session_id']
+									? String(route.queryParams['session_id'])
+									: null,
+							}),
+					}),
 				},
 				loadComponent: () =>
 					import('../pages/workspace/workspace-billing-page.component.ts').then(
 						(m) => m.WorkspaceBillingPageComponent,
+					),
+			},
+			{
+				path: 'billing/move-plan',
+				canActivate: [kodyRouteAccessGuard],
+				data: {
+					routeId: 'org-billing-move-plan',
+					movePlan: true,
+					hasPageResolver: true,
+					sessionVerification: 'page-data',
+					orgScope: {},
+				},
+				resolve: {
+					pageData: createKodyPageResolver({
+						query: ({ actorKey, route }) =>
+							orgBillingMovePlanQuery(actorKey, {
+								orgSlug: String(
+									route.parent?.params['orgSlug'] ??
+										route.params['orgSlug'] ??
+										'',
+								),
+								to: route.queryParams['to']
+									? String(route.queryParams['to'])
+									: null,
+								interval: route.queryParams['interval']
+									? String(route.queryParams['interval'])
+									: null,
+								billing: route.queryParams['billing']
+									? String(route.queryParams['billing'])
+									: null,
+								transferId: route.queryParams['transferId']
+									? String(route.queryParams['transferId'])
+									: null,
+							}),
+					}),
+				},
+				loadComponent: () =>
+					import('../pages/workspace/workspace-billing-page.component.ts').then(
+						(m) => m.WorkspaceBillingPageComponent,
+					),
+			},
+			{
+				path: 'credits',
+				redirectTo: 'usage',
+				pathMatch: 'full',
+			},
+			{
+				path: 'agents',
+				canActivate: [kodyRouteAccessGuard],
+				data: {
+					routeId: 'org-agents',
+					agentView: 'list',
+					sessionVerification: 'page-data',
+					orgScope: { section: 'agents' },
+				},
+				loadComponent: () =>
+					import('../pages/workspace/workspace-agents-follows-pages.component.ts').then(
+						(m) => m.WorkspaceAgentsPageComponent,
+					),
+			},
+			{
+				path: 'agents/new',
+				canActivate: [kodyRouteAccessGuard],
+				data: {
+					routeId: 'org-agents-new',
+					agentView: 'new',
+					sessionVerification: 'page-data',
+					orgScope: { section: 'agents' },
+				},
+				loadComponent: () =>
+					import('../pages/workspace/workspace-agents-follows-pages.component.ts').then(
+						(m) => m.WorkspaceAgentsPageComponent,
+					),
+			},
+			{
+				path: 'agents/new/:agent',
+				canActivate: [kodyRouteAccessGuard],
+				data: {
+					routeId: 'org-agents-new-agent',
+					agentView: 'new-agent',
+					sessionVerification: 'page-data',
+					orgScope: { section: 'agents' },
+				},
+				loadComponent: () =>
+					import('../pages/workspace/workspace-agents-follows-pages.component.ts').then(
+						(m) => m.WorkspaceAgentsPageComponent,
+					),
+			},
+			{
+				path: 'follows',
+				canActivate: [kodyRouteAccessGuard],
+				data: {
+					routeId: 'org-follows',
+					sessionVerification: 'page-data',
+					orgScope: { section: 'follows' },
+				},
+				loadComponent: () =>
+					import('../pages/workspace/workspace-agents-follows-pages.component.ts').then(
+						(m) => m.WorkspaceFollowsPageComponent,
 					),
 			},
 			{
@@ -329,7 +511,7 @@ export const workspaceRoutes: Routes = [
 					routeId: 'org-members',
 					hasPageResolver: true,
 					sessionVerification: 'page-data',
-					orgScope: { section: 'members' },
+					orgScope: {},
 				},
 				resolve: {
 					pageData: createKodyPageResolver({
@@ -355,7 +537,7 @@ export const workspaceRoutes: Routes = [
 					routeId: 'org-teams',
 					hasPageResolver: true,
 					sessionVerification: 'page-data',
-					orgScope: { section: 'teams' },
+					orgScope: {},
 				},
 				resolve: {
 					pageData: createKodyPageResolver({
@@ -381,7 +563,7 @@ export const workspaceRoutes: Routes = [
 					routeId: 'org-grants',
 					hasPageResolver: true,
 					sessionVerification: 'page-data',
-					orgScope: { section: 'grants' },
+					orgScope: {},
 				},
 				resolve: {
 					pageData: createKodyPageResolver({
@@ -407,7 +589,7 @@ export const workspaceRoutes: Routes = [
 					routeId: 'org-settings',
 					hasPageResolver: true,
 					sessionVerification: 'page-data',
-					orgScope: { section: 'settings' },
+					orgScope: {},
 				},
 				resolve: {
 					pageData: createKodyPageResolver({
@@ -506,6 +688,7 @@ export const workspaceRoutes: Routes = [
 					routeId: 'org-memories',
 					hasPageResolver: true,
 					sessionVerification: 'page-data',
+					presentationSearchKeys: ['q'],
 					orgScope: { section: 'memories' },
 				},
 				resolve: {
@@ -561,7 +744,18 @@ export const workspaceRoutes: Routes = [
 		canActivate: [kodyRouteAccessGuard],
 		data: {
 			routeId: 'org-package-detail-tab',
+			hasPageResolver: true,
 			sessionVerification: 'page-data',
+		},
+		resolve: {
+			pageData: createKodyPageResolver({
+				query: ({ actorKey, route }) =>
+					packageFilesQuery(actorKey, {
+						username: String(route.params['orgSlug'] ?? ''),
+						kodyId: String(route.params['packageName'] ?? ''),
+						filePath: String(route.params['filePath'] ?? ''),
+					}),
+			}),
 		},
 		loadComponent: () =>
 			import('../pages/workspace/workspace-package-detail-page.component.ts').then(

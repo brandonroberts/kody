@@ -103,7 +103,11 @@ const FAQ_ITEMS = [
 			<div class="kody-faq-list">
 				@for (item of items; track item.id) {
 					<div class="kody-surface-card kody-faq-card" [id]="item.id">
-						<details class="kody-native-disclosure" [open]="true">
+						<details
+							class="kody-native-disclosure"
+							[attr.data-faq]="item.id"
+							[open]="true"
+						>
 							<summary>{{ item.question }}</summary>
 							<div>
 								@for (p of item.paragraphs; track p) {

@@ -1,16 +1,15 @@
-import { isPlatformServer } from '@angular/common'
 import {
 	ChangeDetectionStrategy,
 	Component,
 	computed,
 	DestroyRef,
 	inject,
-	PLATFORM_ID,
 	signal,
 } from '@angular/core'
 import { ActivatedRoute, Router, RouterOutlet } from '@angular/router'
+import { KodyCommandTriggerComponent } from '#angular/commands/index.ts'
 import {
-	KodySelectComponent,
+	KodySelectDirective,
 	KodyWorkspaceShellComponent,
 	type WorkspaceNavItem,
 } from '#angular/components/index.ts'
@@ -50,7 +49,12 @@ function readSectionFromUrl(pathname: string): string {
  */
 @Component({
 	selector: 'kody-workspace-layout-route',
-	imports: [RouterOutlet, KodyWorkspaceShellComponent, KodySelectComponent],
+	imports: [
+		RouterOutlet,
+		KodyCommandTriggerComponent,
+		KodyWorkspaceShellComponent,
+		KodySelectDirective,
+	],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	providers: [
 		{
@@ -81,14 +85,17 @@ function readSectionFromUrl(pathname: string): string {
 			[showAdminLink]="false"
 			[fullPanel]="isFullPanel()"
 		>
+			<kody-command-trigger kodyWorkspaceHeaderActions />
 			<div kodyWorkspaceSwitcher class="workspace-switcher">
 				<span class="workspace-switcher-label">Workspace</span>
-				<kody-select
+				<select
+					kodySelect
 					size="sm"
 					background="canvas"
-					ariaLabel="Switch organization workspace"
+					data-testid="org-switcher"
+					[attr.aria-label]="'@' + orgSlug() + ': switch organization'"
 					[value]="orgSlug()"
-					(valueChange)="switchOrg($event)"
+					(change)="switchOrg($any($event.target).value)"
 				>
 					@if (organizations().length === 0) {
 						<option [value]="orgSlug()">@{{ orgSlug() }}</option>
@@ -99,7 +106,7 @@ function readSectionFromUrl(pathname: string): string {
 							</option>
 						}
 					}
-				</kody-select>
+				</select>
 			</div>
 
 			<router-outlet />
@@ -111,7 +118,6 @@ export class WorkspaceLayoutRouteComponent {
 	private readonly router = inject(Router)
 	private readonly scopeStore = inject(MatchedPageScopeStore)
 	private readonly destroyRef = inject(DestroyRef)
-	private readonly platformId = inject(PLATFORM_ID)
 
 	readonly committedScope = signal<MatchedPageScope>(this.buildInitialScope())
 
@@ -331,9 +337,7 @@ export class WorkspaceLayoutRouteComponent {
 		const fromStore = this.scopeStore.getCommittedScope()
 		const slug = readOrgSlugFromRoute(this.route) || fromStore?.orgSlug || ''
 		return createMatchedPageScope({
-			actorKey:
-				fromStore?.actorKey ??
-				(isPlatformServer(this.platformId) ? null : readDocumentActorKey()),
+			actorKey: fromStore?.actorKey ?? readDocumentActorKey(),
 			location: this.router.url || `/@${slug}/-/overview`,
 			orgSlug: slug,
 			orgScope: slug ? { orgSlug: slug } : undefined,

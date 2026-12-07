@@ -79,8 +79,8 @@ import {
 			color: var(--color-text);
 			background: var(--color-surface);
 			border: 1px solid var(--color-border);
-			border-bottom-width: 2px;
 			border-radius: 6px;
+			box-shadow: inset 0 -1px 0 var(--color-border);
 			font-variant-numeric: tabular-nums;
 		}
 		.kody-sr-only {

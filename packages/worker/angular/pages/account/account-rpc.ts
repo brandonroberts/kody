@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core'
+import { KodyCommandTriggerComponent } from '#angular/commands/index.ts'
 import {
 	KodyInlineComponent,
 	KodySiteLinkComponent,
@@ -140,6 +141,7 @@ const ACCOUNT_TABS = [
 @Component({
 	selector: 'kody-account-nav',
 	imports: [
+		KodyCommandTriggerComponent,
 		KodyInlineComponent,
 		KodyIntentPreloadDirective,
 		KodySiteLinkComponent,
@@ -150,6 +152,10 @@ const ACCOUNT_TABS = [
 			display: block;
 		}
 		.account-nav {
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			gap: var(--space-sm, 0.5rem);
 			padding-bottom: var(--space-sm, 0.5rem);
 			border-bottom: 1px solid var(--color-border);
 		}
@@ -186,6 +192,7 @@ const ACCOUNT_TABS = [
 					</kody-site-link>
 				}
 			</kody-inline>
+			<kody-command-trigger />
 		</nav>
 	`,
 })

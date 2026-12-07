@@ -22,6 +22,15 @@ import {
 } from '#universal/deploy-skew.ts'
 import { isRpcRequest } from './server/rpc.ts'
 
+/**
+ * Dev server only and opt-in. Production builds replace the condition with
+ * `false`, so the binding probe never ships.
+ */
+const perfProbe =
+	import.meta.env.DEV && import.meta.env.VITE_KODY_PERF_PROBE === '1'
+		? import('./perf-probe.ts')
+		: undefined
+
 type RenderDocument = (
 	request: Request,
 	env: Env,
@@ -46,6 +55,11 @@ export function createHttpRequestHandler(renderDocument: RenderDocument) {
 			// Document code reads `env` from `cloudflare:workers`, a separate object.
 			installD1ReplicaReads(bindings)
 			installD1ReplicaReads(moduleEnv)
+			const probe = perfProbe ? await perfProbe : undefined
+			if (probe && new URL(request.url).pathname === probe.perfProbeDumpPath) {
+				return probe.dumpPerfProbe()
+			}
+			const probeHeadersReady = probe?.startPerfProbe(request, bindings)
 			setAuthSessionSecret(bindings.COOKIE_SECRET)
 			const response = inRequest(async () => {
 				const serverFunction = isRpcRequest(request)
@@ -95,7 +109,9 @@ export function createHttpRequestHandler(renderDocument: RenderDocument) {
 					() => undefined,
 				),
 			)
-			return await response
+			const settled = await response
+			probeHeadersReady?.()
+			return settled
 		} catch (error) {
 			console.error('Native app request failed:', error)
 			if (!wasSentryReported(error)) {

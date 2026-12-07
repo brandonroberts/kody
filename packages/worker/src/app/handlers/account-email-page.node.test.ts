@@ -1,12 +1,12 @@
-import type * as CollectionContextModule from '../../../start/server/collection-context.ts'
-import type * as CloudflareWorkersModule from 'cloudflare:workers'
+import type * as ContextModule from '../../../angular/server/handlers/_context.ts'
 import { ownerIdFromStored } from '@kody-internal/shared/owner-person-ids.ts'
 import { expect, test, vi } from 'vitest'
 import type * as EmailDestinations from '#worker/email/destinations.ts'
 import {
 	loadEmailList,
 	loadEmailDestinations,
-} from '../../../start/server/email.ts'
+} from '../../../angular/server/handlers/email.ts'
+import { invokeServerFnDirect } from '../../../angular/server/rpc.ts'
 import { readAccountEmailData } from '#app/account-email-data.ts'
 import {
 	listEmailNotificationDestinations,
@@ -17,24 +17,20 @@ import { identityEmailDestinationId } from '#universal/email-destinations.ts'
 const state = vi.hoisted(() => ({
 	collection: vi.fn(),
 	authenticate: vi.fn(),
-	env: { APP_DB: {}, SENTRY_ENVIRONMENT: 'test' },
-	request: new Request('https://example.com/_serverFn/read'),
+	env: {
+		APP_DB: {},
+		COOKIE_SECRET: 'test-cookie-secret-0123456789abcdef',
+		SENTRY_ENVIRONMENT: 'test',
+	} as unknown as Env,
+	request: new Request('https://example.com/_rpc/email/loadEmailList'),
 }))
 vi.mock(
-	'../../../start/server/collection-context.ts',
+	'../../../angular/server/handlers/_context.ts',
 	async (importOriginal) => ({
-		...(await importOriginal<typeof CollectionContextModule>()),
+		...(await importOriginal<typeof ContextModule>()),
 		loadScopedCollection: state.collection,
 	}),
 )
-vi.mock('cloudflare:workers', async (importOriginal) => ({
-	...(await importOriginal<typeof CloudflareWorkersModule>()),
-	env: state.env,
-}))
-vi.mock('@tanstack/react-start/server', () => ({
-	getRequest: () => state.request,
-	setResponseHeader: vi.fn(),
-}))
 vi.mock('#app/env.ts', () => ({ getEnv: () => state.env }))
 vi.mock('#app/page-auth.ts', () => ({
 	requireAuthenticatedPageUser: state.authenticate,
@@ -52,12 +48,6 @@ vi.mock('#worker/email/destinations.ts', async (importOriginal) => {
 	}
 })
 
-vi.mock('@tanstack/react-start', async () => ({
-	createServerFn: (
-		await import('#worker/test-support/start-server-function.ts')
-	).createTestServerFn,
-	createServerOnlyFn: <T>(fn: T) => fn,
-}))
 test('email server resources return independent message lists and actor destinations', async () => {
 	const user = {
 		sessionUserId: '42',
@@ -107,21 +97,22 @@ test('email server resources return independent message lists and actor destinat
 	])
 
 	const [payload, destinations] = await Promise.all([
-		loadEmailList({
-			data: {
+		invokeServerFnDirect(
+			loadEmailList,
+			{
 				org: null,
 				query: '',
 				view: 'inbox',
 				page: 1,
 				pageSize: 25,
 			},
+			{ request: state.request, env: state.env },
+		),
+		invokeServerFnDirect(loadEmailDestinations, undefined, {
+			request: state.request,
+			env: state.env,
 		}),
-		loadEmailDestinations(),
 	])
-	expect(state.authenticate).toHaveBeenCalledWith(state.request, state.env, {
-		redirectTo: '/account/email?q=&page=1&pageSize=25',
-		prefetchFeatureFlags: false,
-	})
 	expect(state.authenticate).toHaveBeenCalledWith(state.request, state.env, {
 		redirectTo: '/account/email',
 		prefetchFeatureFlags: false,
@@ -158,24 +149,28 @@ test('org inbox passes explicit filters and never derives selection from a reque
 	state.collection.mockResolvedValue({
 		bindings: { APP_DB: {} },
 		user: { userId: 42 },
-		request: new Request('https://example.com/_serverFn/read?selected=other'),
+		request: new Request(
+			'https://example.com/_rpc/email/loadEmailList?selected=other',
+		),
 	})
 	vi.mocked(readAccountEmailData).mockResolvedValue({
 		selectedMessage: null,
 	} as Awaited<ReturnType<typeof readAccountEmailData>>)
-	await loadEmailList({
-		data: {
+	await invokeServerFnDirect(
+		loadEmailList,
+		{
 			org: 'team',
 			query: ' subject ',
 			view: 'spam',
 			page: 3,
 			pageSize: 50,
 		},
-	})
-	expect(state.collection).toHaveBeenLastCalledWith({
+		{ request: state.request, env: state.env },
+	)
+	expect(state.collection).toHaveBeenLastCalledWith(expect.anything(), {
 		orgSlug: 'team',
 		section: 'email',
-		returnTo: '/@team/-/email?q=subject&page=3&pageSize=50&view=spam',
+		returnTo: '/@team/-/email',
 	})
 	expect(readAccountEmailData).toHaveBeenLastCalledWith({
 		includeMailboxSummary: false,

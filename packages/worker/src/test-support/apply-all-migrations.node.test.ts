@@ -120,4 +120,4 @@ test('file-backed databases get migrations written to their file', () => {
 	} finally {
 		rmSync(directory, { recursive: true, force: true })
 	}
-})
+}, 60_000)

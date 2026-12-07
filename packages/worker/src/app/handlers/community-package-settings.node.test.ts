@@ -1,29 +1,17 @@
-import type * as CloudflareWorkersModule from 'cloudflare:workers'
 import { expect, test, vi } from 'vitest'
-import { loadPackage } from '../../../start/server/public-data.ts'
+import { loadPackage } from '../../../angular/server/handlers/community.ts'
+import { invokeServerFnDirect } from '../../../angular/server/rpc.ts'
+
 const state = vi.hoisted(() => ({ payload: {} as Record<string, unknown> }))
-vi.mock('@tanstack/react-start', async () => ({
-	createServerFn: (
-		await import('#worker/test-support/start-server-function.ts')
-	).createTestServerFn,
-	createServerOnlyFn: <T>(fn: T) => fn,
-}))
-vi.mock('cloudflare:workers', async (importOriginal) => ({
-	...(await importOriginal<typeof CloudflareWorkersModule>()),
-	env: { COOKIE_SECRET: 'test' },
-}))
-vi.mock('@tanstack/react-start/server', () => ({
-	getRequest: () => new Request('https://example.com/_serverFn/package'),
-	setResponseHeader: vi.fn(),
-	setResponseStatus: vi.fn(),
-}))
+const testEnv = { COOKIE_SECRET: 'test' } as unknown as Env
+const testRequest = new Request(
+	'https://example.com/_rpc/community/loadPackage',
+)
+
 vi.mock('#app/env.ts', () => ({ getEnv: (env: unknown) => env }))
 vi.mock('#app/auth-session.ts', () => ({ setAuthSessionSecret: vi.fn() }))
 vi.mock('#app/session-info.ts', () => ({
 	loadSessionInfo: async () => ({ session: null, setCookie: null }),
-}))
-vi.mock('../../../start/server/document-head.ts', () => ({
-	loadDocumentHead: () => ({ title: 'Package settings' }),
 }))
 vi.mock('#app/community-package-payload.ts', () => ({
 	loadCommunityPackagePayload: async () => ({
@@ -34,9 +22,12 @@ vi.mock('#app/community-package-payload.ts', () => ({
 }))
 
 const settings = () =>
-	loadPackage({
-		data: { username: 'kentcdodds', kodyId: 'packages', page: 'settings' },
-	})
+	invokeServerFnDirect(
+		loadPackage,
+		{ username: 'kentcdodds', kodyId: 'packages', page: 'settings' },
+		{ request: testRequest, env: testEnv },
+	)
+
 test('native package settings require manage permission even when a readable package is present', async () => {
 	state.payload = {
 		ok: true,
@@ -46,9 +37,9 @@ test('native package settings require manage permission even when a readable pac
 		viewerIsOwner: false,
 		viewerCanManage: false,
 	}
-	await expect(settings()).rejects.toMatchObject({ isNotFound: true })
+	await expect(settings()).rejects.toMatchObject({ status: 404 })
 	state.payload.viewerIsOwner = true
-	await expect(settings()).rejects.toMatchObject({ isNotFound: true })
+	await expect(settings()).rejects.toMatchObject({ status: 404 })
 	state.payload.viewerCanManage = true
 	const result = await settings()
 	expect(result).toMatchObject({
@@ -57,6 +48,7 @@ test('native package settings require manage permission even when a readable pac
 		header: { username: 'kentcdodds', kodyId: 'packages' },
 	})
 })
+
 test('native settings preserve the listing branch, identifier and private owner visibility', async () => {
 	state.payload = {
 		ok: true,

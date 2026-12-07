@@ -6,15 +6,18 @@ import {
 	inject,
 	signal,
 } from '@angular/core'
+import { toSignal } from '@angular/core/rxjs-interop'
 import { ActivatedRoute } from '@angular/router'
 import { QueryClient } from '@tanstack/angular-query'
 import { toast } from '#client/toast.ts'
 import {
+	KodyAlertComponent,
 	KodyButtonComponent,
 	KodyFieldComponent,
 	KodyInlineComponent,
 	KodyInputComponent,
 	KodyLoadingIndicatorComponent,
+	KodyPageSectionComponent,
 	KodyRecordTableComponent,
 	KodyRouteErrorPageComponent,
 	KodyStackComponent,
@@ -28,26 +31,74 @@ import {
 	injectPageQuery,
 	injectRpcCaller,
 } from '#angular/core/index.ts'
-import { orgUsageQuery } from './workspace-rpc.ts'
+import type {
+	AccountCreditsLedgerItem,
+	AccountUsageCreditsWallet,
+	AccountUsageEntitlementConsumption,
+} from '#universal/loader-data.ts'
+import {
+	orgUsageLimitsQuery,
+	orgUsageQuery,
+	type UsageLimitsResponse,
+} from './workspace-rpc.ts'
 
-function formatDollars(cents: number | undefined | null): string {
-	if (typeof cents !== 'number' || Number.isNaN(cents)) return '$0.00'
-	return `$${(cents / 100).toFixed(2)}`
+const entitlementGroupOrder: ReadonlyArray<
+	AccountUsageEntitlementConsumption['group']
+> = ['monthly', 'daily', 'counts', 'storage', 'limits']
+
+const entitlementGroupLabels: Record<
+	AccountUsageEntitlementConsumption['group'],
+	string
+> = {
+	monthly: 'Monthly compute',
+	daily: 'Daily rates',
+	counts: 'Resource counts',
+	storage: 'Storage',
+	limits: 'Per-item limits',
+}
+
+function groupEntitlementRows(
+	rows: ReadonlyArray<AccountUsageEntitlementConsumption>,
+): Array<{
+	group: AccountUsageEntitlementConsumption['group']
+	label: string
+	rows: ReadonlyArray<AccountUsageEntitlementConsumption>
+}> {
+	return entitlementGroupOrder
+		.map((group) => ({
+			group,
+			label: entitlementGroupLabels[group],
+			rows: rows.filter((row) => row.group === group),
+		}))
+		.filter((entry) => entry.rows.length > 0)
+}
+
+function formatMicroUsd(microUsd: number | undefined | null): string {
+	if (typeof microUsd !== 'number' || Number.isNaN(microUsd)) return '$0.00'
+	const dollars = microUsd / 1_000_000
+	return `$${dollars.toFixed(2)}`
+}
+
+function formatPackLabel(cents: number): string {
+	const dollars = cents / 100
+	return Number.isInteger(dollars) ? `$${dollars}` : `$${dollars.toFixed(2)}`
 }
 
 /**
  * Org Usage & Credits page (`/@<orgSlug>/-/usage`).
  * Displays credit balance, plan allocation, ledger entries, one-time credit
- * top-up, and auto-refill notification settings.
+ * top-up, auto-refill notification settings, and lazy-loaded plan limits.
  */
 @Component({
 	selector: 'kody-workspace-usage-page',
 	imports: [
+		KodyAlertComponent,
 		KodyButtonComponent,
 		KodyFieldComponent,
 		KodyInlineComponent,
 		KodyInputComponent,
 		KodyLoadingIndicatorComponent,
+		KodyPageSectionComponent,
 		KodyRecordTableComponent,
 		KodyRouteErrorPageComponent,
 		KodyStackComponent,
@@ -76,112 +127,141 @@ function formatDollars(cents: number | undefined | null): string {
 				@if (usageQuery.isPending()) {
 					<kody-loading-indicator label="Loading usage" />
 				} @else {
-					<section class="kody-card">
+					@if (payload()?.notice; as noticeMsg) {
+						<kody-alert tone="info" role="status">{{ noticeMsg }}</kody-alert>
+					}
+					@if (payload()?.error; as errorMsg) {
+						<kody-alert tone="error" role="alert">{{ errorMsg }}</kody-alert>
+					}
+
+					<section id="credits" class="kody-card">
+						<h2 class="kody-card-title">Plan & credits</h2>
 						<div class="kody-detail-grid">
 							<div class="kody-detail-item">
 								<span class="kody-detail-label">Current balance</span>
-								<strong class="kody-detail-value">{{
+								<strong class="kody-detail-value" data-credits-balance="">{{
 									balanceDisplay()
 								}}</strong>
 							</div>
 							<div class="kody-detail-item">
 								<span class="kody-detail-label">Plan</span>
-								<strong class="kody-detail-value">{{
-									payload()?.plan ?? 'Free'
-								}}</strong>
-							</div>
-							<div class="kody-detail-item">
-								<span class="kody-detail-label">Included credits</span>
-								<strong class="kody-detail-value">{{
-									includedDisplay()
-								}}</strong>
-							</div>
-							<div class="kody-detail-item">
-								<span class="kody-detail-label">Used this period</span>
-								<strong class="kody-detail-value">{{ usedDisplay() }}</strong>
+								<strong class="kody-detail-value">{{ planLabel() }}</strong>
 							</div>
 						</div>
 
-						<kody-inline gap="sm">
-							<kody-button
-								type="button"
-								variant="primary"
-								size="sm"
-								[pending]="toppingUp()"
-								pendingLabel="Opening checkout..."
-								(clicked)="startTopUp(2000)"
-							>
-								Add $20 credits
-							</kody-button>
-							<kody-button
-								type="button"
-								variant="secondary"
-								size="sm"
-								[disabled]="toppingUp()"
-								(clicked)="startTopUp(5000)"
-							>
-								Add $50 credits
-							</kody-button>
-						</kody-inline>
+						@if (wallet()?.canBuyCredits) {
+							<kody-inline gap="sm">
+								@for (cents of packCents(); track cents) {
+									<kody-button
+										type="button"
+										[variant]="$index === 0 ? 'primary' : 'secondary'"
+										size="sm"
+										[disabled]="toppingUp()"
+										(clicked)="startTopUp(cents)"
+									>
+										{{ formatPack(cents) }}
+									</kody-button>
+								}
+							</kody-inline>
+						}
 					</section>
 
-					<form class="kody-card" (submit)="saveAutoRefill($event)">
-						<h2 class="kody-card-title">Auto-refill & alerts</h2>
-						<kody-inline justify="between" gap="md">
-							<span>Enable automatic credit refill</span>
-							<kody-switch
-								ariaLabel="Enable automatic credit refill"
-								[checked]="autoRefillEnabled()"
-								(checkedChange)="autoRefillEnabled.set($event)"
-							/>
-						</kody-inline>
-						@if (autoRefillEnabled()) {
-							<div class="kody-detail-grid">
-								<kody-field label="Threshold (USD)">
-									<kody-input
-										type="number"
-										size="sm"
-										[(value)]="thresholdDollars"
-									/>
-								</kody-field>
-								<kody-field label="Refill amount (USD)">
-									<kody-input
-										type="number"
-										size="sm"
-										[(value)]="amountDollars"
-									/>
-								</kody-field>
-							</div>
-						}
-						<kody-inline justify="between" gap="md">
-							<span>Notify on low balance</span>
-							<kody-switch
-								ariaLabel="Notify on low balance"
-								[checked]="notifyLowBalance()"
-								(checkedChange)="notifyLowBalance.set($event)"
-							/>
-						</kody-inline>
-						<kody-inline justify="end">
-							<kody-button
-								type="submit"
-								variant="secondary"
-								size="sm"
-								[pending]="savingSettings()"
-								pendingLabel="Saving..."
-							>
-								Save credit settings
-							</kody-button>
-						</kody-inline>
-					</form>
+					@if (wallet()) {
+						<form class="kody-card" (submit)="saveAutoRefill($event)">
+							<h2 class="kody-card-title">Auto-refill & alerts</h2>
+							<kody-inline justify="between" gap="md">
+								<span>Enable automatic credit refill</span>
+								<kody-switch
+									ariaLabel="Enable automatic credit refill"
+									[checked]="autoRefillEnabled()"
+									(checkedChange)="autoRefillEnabled.set($event)"
+								/>
+							</kody-inline>
+							@if (autoRefillEnabled()) {
+								<div class="kody-detail-grid">
+									<kody-field label="Threshold (USD)">
+										<kody-input
+											type="number"
+											size="sm"
+											[(value)]="thresholdDollars"
+										/>
+									</kody-field>
+									<kody-field label="Refill amount (USD)">
+										<kody-input
+											type="number"
+											size="sm"
+											[(value)]="amountDollars"
+										/>
+									</kody-field>
+								</div>
+							}
+							<kody-inline justify="between" gap="md">
+								<span>Notify on low balance</span>
+								<kody-switch
+									ariaLabel="Notify on low balance"
+									[checked]="notifyLowBalance()"
+									(checkedChange)="notifyLowBalance.set($event)"
+								/>
+							</kody-inline>
+							<kody-inline justify="end">
+								<kody-button
+									type="submit"
+									variant="secondary"
+									size="sm"
+									[pending]="savingSettings()"
+									pendingLabel="Saving..."
+								>
+									Save credit settings
+								</kody-button>
+							</kody-inline>
+						</form>
 
-					<kody-record-table
-						ariaLabel="Credit ledger"
-						mode="none"
-						[columns]="columns"
-						[rows]="ledgerRows()"
-						[showToolbar]="false"
-						emptyLabel="No credit ledger entries yet."
+						<section class="kody-card" aria-label="Credit ledger">
+							<h2 class="kody-card-title">Credit ledger</h2>
+							@if (recentLedger().length === 0) {
+								<p class="kody-description">No credit ledger entries yet.</p>
+							} @else {
+								<ul
+									style="list-style: none; margin: 0; padding: 0; display: grid; gap: var(--spacing-xs, 0.5rem);"
+								>
+									@for (entry of recentLedger(); track entry.id) {
+										<li
+											[attr.data-credits-ledger-kind]="entry.kind"
+											style="display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; padding: 0.5rem 0; border-bottom: 1px solid var(--color-border-subtle, var(--color-border));"
+										>
+											<span>{{ entry.description }}</span>
+											<strong>{{ formatAmount(entry.amountMicroUsd) }}</strong>
+										</li>
+									}
+								</ul>
+							}
+						</section>
+					}
+
+					<kody-page-section
+						label="Plan limits"
+						[loadWhenVisible]="true"
+						minBlockSize="8rem"
+						[query]="usageLimitsQueryOptions()"
+						[contentTemplate]="planLimitsTpl"
 					/>
+					<ng-template #planLimitsTpl let-limits>
+						<kody-stack gap="md">
+							@for (group of groupedLimits(limits); track group.group) {
+								<section class="kody-card">
+									<h2 class="kody-card-title">{{ group.label }}</h2>
+									<kody-record-table
+										[ariaLabel]="group.label + ' usage'"
+										mode="none"
+										[columns]="limitColumns"
+										[rows]="limitRows(group.rows)"
+										[showToolbar]="false"
+										emptyLabel="No limits recorded."
+									/>
+								</section>
+							}
+						</kody-stack>
+					</ng-template>
 				}
 			</kody-stack>
 		}
@@ -194,6 +274,10 @@ export class WorkspaceUsagePageComponent {
 	private readonly rpc = injectRpcCaller()
 	private readonly queryClient = inject(QueryClient)
 
+	private readonly queryParams = toSignal(this.route.queryParamMap, {
+		initialValue: this.route.snapshot.queryParamMap,
+	})
+
 	protected readonly orgSlug = computed(() => this.scope().orgSlug ?? '')
 	protected readonly actorKey = computed(() => this.scope().actorKey)
 
@@ -204,15 +288,17 @@ export class WorkspaceUsagePageComponent {
 	protected readonly amountDollars = signal<string>('20')
 	protected readonly notifyLowBalance = signal<boolean>(true)
 
-	protected readonly columns: ReadonlyArray<RecordTableColumn> = [
-		{ key: 'description', label: 'Description', primary: true },
-		{ key: 'kind', label: 'Type' },
-		{ key: 'amount', label: 'Amount', align: 'end' },
-		{ key: 'createdAt', label: 'Date', align: 'end' },
+	protected readonly formatPack = formatPackLabel
+	protected readonly formatAmount = formatMicroUsd
+
+	protected readonly limitColumns: ReadonlyArray<RecordTableColumn> = [
+		{ key: 'resource', label: 'Resource', primary: true },
+		{ key: 'current', label: 'In use', align: 'end' },
+		{ key: 'limit', label: 'Limit', align: 'end' },
 	]
 
 	protected readonly usageQuery = injectPageQuery(() => {
-		const qp = this.route.snapshot.queryParamMap
+		const qp = this.queryParams()
 		return orgUsageQuery(this.actorKey(), {
 			orgSlug: this.orgSlug(),
 			credits: qp.get('credits'),
@@ -222,45 +308,68 @@ export class WorkspaceUsagePageComponent {
 		})
 	})
 
-	protected readonly payload = computed(() => this.usageQuery.data()?.payload)
-	protected readonly balanceDisplay = computed(() =>
-		formatDollars(this.payload()?.balanceCents),
-	)
-	protected readonly includedDisplay = computed(() =>
-		formatDollars(this.payload()?.includedCreditsCents),
-	)
-	protected readonly usedDisplay = computed(() =>
-		formatDollars(this.payload()?.usedCreditsCents),
+	protected readonly usageLimitsQueryOptions = computed(() =>
+		orgUsageLimitsQuery(this.actorKey(), { orgSlug: this.orgSlug() }),
 	)
 
-	protected readonly ledgerRows = computed<ReadonlyArray<RecordTableRow>>(() =>
-		(this.payload()?.entries ?? []).map((entry) => ({
-			id: entry.id,
+	protected groupedLimits(limits: UsageLimitsResponse) {
+		return groupEntitlementRows(limits.entitlementConsumption ?? [])
+	}
+
+	protected limitRows(
+		rows: ReadonlyArray<AccountUsageEntitlementConsumption>,
+	): ReadonlyArray<RecordTableRow> {
+		return rows.map((item) => ({
+			id: item.resource,
 			cells: {
-				description: entry.description ?? entry.kind ?? entry.id,
-				kind: entry.kind ?? 'usage',
-				amount: formatDollars(entry.amountCents),
-				createdAt: entry.createdAt ?? '—',
+				resource: item.label,
+				current: String(item.current),
+				limit: item.limit == null ? 'Unlimited' : String(item.limit),
 			},
-		})),
+		}))
+	}
+
+	protected readonly payload = computed(() => this.usageQuery.data()?.payload)
+
+	protected readonly wallet = computed<AccountUsageCreditsWallet | null>(() => {
+		const credits = this.payload()?.credits
+		return credits && credits.eligible ? credits : null
+	})
+
+	protected readonly balanceDisplay = computed(() =>
+		formatMicroUsd(this.wallet()?.balanceMicroUsd ?? 0),
 	)
+
+	protected readonly planLabel = computed(() => {
+		const plan = this.payload()?.plan
+		if (!plan || plan === 'free') return 'Free'
+		if (plan === 'standard') return 'Pro'
+		return plan
+	})
+
+	protected readonly packCents = computed<ReadonlyArray<number>>(() => {
+		const packs = this.wallet()?.packsCents
+		return packs && packs.length > 0 ? packs : [1000, 2500, 5000]
+	})
+
+	protected readonly recentLedger = computed<
+		ReadonlyArray<AccountCreditsLedgerItem>
+	>(() => this.wallet()?.recent ?? [])
 
 	constructor() {
 		effect(() => {
-			const data = this.payload()
-			if (data?.autoRefill) {
-				this.autoRefillEnabled.set(Boolean(data.autoRefill.enabled))
-				if (data.autoRefill.thresholdCents != null) {
-					this.thresholdDollars.set(
-						String(data.autoRefill.thresholdCents / 100),
-					)
+			const w = this.wallet()
+			if (w?.autoRefill) {
+				this.autoRefillEnabled.set(Boolean(w.autoRefill.enabled))
+				if (w.autoRefill.thresholdCents != null) {
+					this.thresholdDollars.set(String(w.autoRefill.thresholdCents / 100))
 				}
-				if (data.autoRefill.amountCents != null) {
-					this.amountDollars.set(String(data.autoRefill.amountCents / 100))
+				if (w.autoRefill.amountCents != null) {
+					this.amountDollars.set(String(w.autoRefill.amountCents / 100))
 				}
 			}
-			if (data?.notify) {
-				this.notifyLowBalance.set(Boolean(data.notify.lowBalance))
+			if (w?.notify) {
+				this.notifyLowBalance.set(Boolean(w.notify.lowBalance))
 			}
 		})
 

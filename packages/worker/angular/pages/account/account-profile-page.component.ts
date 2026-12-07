@@ -8,6 +8,7 @@ import {
 } from '@angular/core'
 import { ActivatedRoute } from '@angular/router'
 import { QueryClient } from '@tanstack/angular-query'
+import { KodyCommandService } from '#angular/commands/index.ts'
 import {
 	KodyAlertComponent,
 	KodyBadgeComponent,
@@ -18,14 +19,17 @@ import {
 	KodyLoadingIndicatorComponent,
 	KodySectionComponent,
 	KodySelectComponent,
+	KodySiteLinkComponent,
 	KodyStackComponent,
 	KodyTextareaComponent,
+	KodyTextLinkComponent,
 } from '#angular/components/index.ts'
 import {
 	createPageQuery,
 	DocumentHeadService,
 	injectPageQuery,
 	injectRpcCaller,
+	KodyIntentPreloadDirective,
 	readDocumentActorKey,
 	wipeActorCaches,
 } from '#angular/core/index.ts'
@@ -45,11 +49,14 @@ import { AccountNavComponent, type AccountPageResponse } from './account-rpc.ts'
 		KodyFieldComponent,
 		KodyInlineComponent,
 		KodyInputComponent,
+		KodyIntentPreloadDirective,
 		KodyLoadingIndicatorComponent,
 		KodySectionComponent,
 		KodySelectComponent,
+		KodySiteLinkComponent,
 		KodyStackComponent,
 		KodyTextareaComponent,
+		KodyTextLinkComponent,
 	],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	styles: `
@@ -77,25 +84,84 @@ import { AccountNavComponent, type AccountPageResponse } from './account-rpc.ts'
 			color: var(--color-text-muted);
 			font-size: var(--font-size-sm, 0.875rem);
 		}
+		.account-menu-wrap {
+			position: relative;
+		}
+		.account-menu-popover {
+			position: absolute;
+			right: 0;
+			top: calc(100% + 0.35rem);
+			z-index: 30;
+			min-width: 12rem;
+			padding: 0.4rem;
+			border: 1px solid var(--color-border);
+			border-radius: var(--radius-md, 0.5rem);
+			background: var(--color-surface);
+			box-shadow: 0 8px 24px rgb(0 0 0 / 0.16);
+			display: grid;
+			gap: 0.25rem;
+		}
 	`,
 	template: `
-		<div class="account-shell">
+		<main id="main" tabindex="-1" class="account-shell">
 			<kody-stack gap="lg">
 				<kody-inline justify="between" gap="sm">
 					<h1 class="page-title">
 						{{ isDataView() ? 'Data & export' : 'Account settings' }}
 					</h1>
-					<kody-button
-						type="button"
-						variant="secondary"
-						size="sm"
-						[pending]="signingOut()"
-						pendingLabel="Signing out..."
-						[disabled]="signingOut()"
-						(clicked)="signOut()"
-					>
-						Sign out
-					</kody-button>
+					<kody-inline gap="sm">
+						<div class="account-menu-wrap">
+							<kody-button
+								type="button"
+								variant="secondary"
+								size="sm"
+								testId="account-menu"
+								[ariaExpanded]="accountMenuOpen()"
+								(clicked)="accountMenuOpen.set(!accountMenuOpen())"
+							>
+								{{
+									profile()?.username ? '@' + profile()?.username : 'Account'
+								}}
+							</kody-button>
+							@if (accountMenuOpen()) {
+								<div
+									class="account-menu-popover"
+									role="menu"
+									aria-label="Account menu"
+									data-testid="account-menu-panel"
+								>
+									<kody-site-link
+										href="/account"
+										kodyPreload="/account"
+										linkClass="kody-btn kody-btn--ghost kody-btn--sm"
+									>
+										Account settings
+									</kody-site-link>
+									<button
+										type="button"
+										role="menuitem"
+										class="kody-btn kody-btn--ghost kody-btn--sm"
+										data-testid="org-switcher-logout"
+										[disabled]="signingOut()"
+										(click)="signOut()"
+									>
+										{{ signingOut() ? 'Signing out...' : 'Log out' }}
+									</button>
+								</div>
+							}
+						</div>
+						<kody-button
+							type="button"
+							variant="secondary"
+							size="sm"
+							[pending]="signingOut()"
+							pendingLabel="Signing out..."
+							[disabled]="signingOut()"
+							(clicked)="signOut()"
+						>
+							Sign out
+						</kody-button>
+					</kody-inline>
 				</kody-inline>
 
 				<kody-account-nav
@@ -122,6 +188,16 @@ import { AccountNavComponent, type AccountPageResponse } from './account-rpc.ts'
 								title="Public profile"
 								description="Your display name, bio, and visibility across Kody."
 							>
+								@if (profile()?.username; as username) {
+									<kody-inline justify="between" gap="sm">
+										<p id="account-username" data-testid="account-username">
+											/@{{ username }}
+										</p>
+										<kody-text-link [href]="'/@' + username">
+											View public profile
+										</kody-text-link>
+									</kody-inline>
+								}
 								<form (submit)="saveProfile($event)" novalidate>
 									<kody-stack gap="md">
 										<kody-field label="Display name">
@@ -302,14 +378,33 @@ import { AccountNavComponent, type AccountPageResponse } from './account-rpc.ts'
 									Download memories export (JSON)
 								</kody-button>
 								<kody-button href="/account/delete" variant="danger" size="sm">
-									Delete account
+									<span>Delete account</span>
 								</kody-button>
 							</kody-inline>
 						</kody-section>
 					</section>
+
+					@if (!isDataView()) {
+						<section
+							class="account-card"
+							data-page-section="Get started with Kody"
+							aria-label="Get started with Kody"
+						>
+							<kody-section
+								title="Get started with Kody"
+								description="Connect your AI agent, authorize your services, and run your first workflow."
+							>
+								<kody-inline gap="sm">
+									<kody-button href="/onboarding" variant="secondary" size="sm">
+										Continue onboarding
+									</kody-button>
+								</kody-inline>
+							</kody-section>
+						</section>
+					}
 				}
 			</kody-stack>
-		</div>
+		</main>
 	`,
 })
 export class AccountProfilePageComponent {
@@ -317,8 +412,10 @@ export class AccountProfilePageComponent {
 	private readonly head = inject(DocumentHeadService)
 	private readonly queryClient = inject(QueryClient)
 	private readonly rpc = injectRpcCaller()
+	private readonly commandService = inject(KodyCommandService)
 
 	protected readonly isDataView = signal(false)
+	protected readonly accountMenuOpen = signal(false)
 	protected readonly displayName = signal('')
 	protected readonly bio = signal('')
 	protected readonly profileVisibility = signal<'public' | 'private'>('public')
@@ -369,6 +466,19 @@ export class AccountProfilePageComponent {
 
 		effect(() => {
 			const p = this.profile()
+			if (p?.username && !this.commandService.session()) {
+				this.commandService.setSession({
+					username: p.username,
+					organizations: [
+						{
+							slug: p.username,
+							displayName: `@${p.username}`,
+							personal: true,
+							role: 'owner',
+						},
+					],
+				})
+			}
 			if (p && !this.hydratedDraft) {
 				this.hydratedDraft = true
 				this.displayName.set(p.displayName ?? '')
@@ -483,7 +593,7 @@ export class AccountProfilePageComponent {
 			await this.rpc.call('account/signOut', 'POST', undefined)
 		} finally {
 			await wipeActorCaches(this.queryClient, this.actorKey, null)
-			navigateWithFreshDocument('/')
+			navigateWithFreshDocument('/login')
 		}
 	}
 }

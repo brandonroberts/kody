@@ -67,6 +67,19 @@ export type ActorCacheClient = {
 // A browser module belongs to one document. SSR never reads or assigns this.
 const capturedDocumentActor = isolateState((): string | undefined => undefined)
 
+let serverDocumentActorResolver: (() => string | null) | null = null
+
+/**
+ * Register a server-only per-request resolver (backed by `AsyncLocalStorage`
+ * in `angular/server.ts`) so `readDocumentActorKey()` on SSR returns the exact
+ * same `actorKey` baked into `<meta name="kody:actor">` for browser hydration.
+ */
+export function setServerDocumentActorResolver(
+	resolver: (() => string | null) | null,
+): void {
+	serverDocumentActorResolver = resolver
+}
+
 /** Reset the cached document actor marker (for tests). */
 export function resetDocumentActorCache(): void {
 	capturedDocumentActor.current = undefined
@@ -84,6 +97,9 @@ export function readDocumentActor(
 		: document,
 ): string {
 	if (!doc) {
+		if (serverDocumentActorResolver) {
+			return JSON.stringify(serverDocumentActorResolver())
+		}
 		throw new Error('Document identity is only available in the browser')
 	}
 	if (capturedDocumentActor.current === undefined) {
@@ -101,10 +117,16 @@ export function readDocumentActor(
 	return capturedDocumentActor.current
 }
 
-/** Convenience helper returning the parsed actor key (`string | null`) for the current browser document. */
+/** Convenience helper returning the parsed actor key (`string | null`) for the current document. */
 export function readDocumentActorKey(
 	doc?: Pick<Document, 'querySelector'> | null,
 ): string | null {
+	if (
+		(doc === undefined ? typeof document === 'undefined' : !doc) &&
+		serverDocumentActorResolver
+	) {
+		return serverDocumentActorResolver()
+	}
 	return parseDocumentActor(readDocumentActor(doc))
 }
 

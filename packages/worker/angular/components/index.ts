@@ -167,3 +167,27 @@ export {
 	type WorkspaceNavItem,
 	type WorkspaceRailMode,
 } from './workspace-shell.component.ts'
+
+// Desktop Execution
+export type {
+	DesktopAppsBridge,
+	DesktopArchitectureState,
+	DesktopExecutionBridge,
+	DesktopExecutionState,
+	DesktopMachineMenuCommand,
+	DesktopNavigationState,
+	DesktopShell,
+} from './desktop-shell.ts'
+export {
+	DESKTOP_EXECUTION_API,
+	DESKTOP_MACHINE_CONTEXT,
+	KodyDesktopExecutionProviderComponent,
+	KodyDesktopSetupStageListComponent,
+	injectDesktopExecutionApi,
+	injectDesktopMachine,
+	oneRunnerCopy,
+	type DesktopExecutionApi,
+	type DesktopExecutionDaemonResult,
+	type DesktopMachineContextValue,
+} from './desktop-execution.component.ts'
+export { KodyDesktopMachinePanelComponent } from './desktop-machine-panel.component.ts'

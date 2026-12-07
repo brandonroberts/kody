@@ -249,10 +249,8 @@ export class OfficeSandboxViewerComponent {
 	}
 
 	protected onFrameLoad(): void {
-		this.frameReady = true
 		const win = this.frameEl()?.nativeElement?.contentWindow
 		win?.postMessage({ type: 'kody-office-preview-probe' }, '*')
-		this.flushBytes()
 	}
 
 	private flushBytes(): void {

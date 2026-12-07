@@ -78,7 +78,7 @@ import {
 		}
 	`,
 	template: `
-		<div class="auth-shell">
+		<main id="main" tabindex="-1" class="auth-shell">
 			<kody-stack gap="lg">
 				<kody-inline gap="sm" justify="center">
 					<kody-site-link href="/">
@@ -93,7 +93,7 @@ import {
 								{{
 									chooseUsernameMode()
 										? 'Choose your username'
-										: 'Create your Kody account'
+										: 'Create your account'
 								}}
 							</h1>
 							<p class="auth-subtitle">
@@ -205,7 +205,7 @@ import {
 					</kody-stack>
 				</section>
 			</kody-stack>
-		</div>
+		</main>
 	`,
 })
 export class SignupPageComponent {

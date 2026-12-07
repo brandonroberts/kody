@@ -133,48 +133,36 @@ export type PackageFilesResponse = {
 }
 
 export type BillingPageResponse = {
-	payload: {
-		org?: { slug: string; displayName?: string | null; personal?: boolean }
-		plan?: string | null
-		status?: string | null
-		interval?: 'month' | 'year' | null
-		currentPeriodEnd?: string | null
-		cancelAtPeriodEnd?: boolean
-		canManageBilling?: boolean
-		hasBillingPortal?: boolean
-		promoNotice?: { ok?: boolean; message?: string } | null
-		billingStatus?: string | null
-		billingError?: string | null
-	}
+	payload: import('#universal/loader-data.ts').AccountBillingLoaderData
 	head?: { title: string; description?: string }
 }
 
+export type BillingCheckoutPageResponse = {
+	payload: import('#universal/loader-data.ts').OrgBillingCheckoutLoaderData
+	head?: { title: string; description?: string }
+}
+
+export type BillingSuccessPageResponse = {
+	payload: import('#universal/loader-data.ts').AccountBillingSuccessLoaderData
+	head?: { title: string; description?: string }
+}
+
+export type BillingMovePlanPageResponse = {
+	payload: import('#universal/loader-data.ts').AccountBillingMovePlanLoaderData
+	head?: { title: string; description?: string }
+}
+
+export type UsageLimitsResponse = {
+	entitlementConsumption: ReadonlyArray<
+		import('#universal/loader-data.ts').AccountUsageEntitlementConsumption
+	>
+	warnings: ReadonlyArray<
+		import('#universal/loader-data.ts').AccountUsageEntitlementConsumption
+	>
+}
+
 export type UsagePageResponse = {
-	payload: {
-		org?: { slug: string; displayName?: string | null }
-		balanceCents?: number
-		includedCreditsCents?: number
-		usedCreditsCents?: number
-		plan?: string | null
-		autoRefill?: {
-			enabled: boolean
-			thresholdCents: number | null
-			amountCents: number | null
-			monthlyCapCents: number | null
-		}
-		notify?: {
-			autoRefilled: boolean
-			monthlyCap: boolean
-			lowBalance: boolean
-		}
-		entries?: ReadonlyArray<{
-			id: string
-			kind?: string
-			description?: string | null
-			amountCents?: number
-			createdAt?: string | null
-		}>
-	}
+	payload: import('#universal/loader-data.ts').AccountUsageLoaderData
 	head?: { title: string; description?: string }
 }
 
@@ -417,6 +405,21 @@ export const rpcLoadBillingPage = createRpcClient<
 	id: 'billing/loadBillingPage',
 	method: 'GET',
 })
+export type BillingReferralsResponse = {
+	shareUrl: string
+	sharePath: string
+	rewardedCount: number
+	pendingCount: number
+	creditExpiresAt: string | null
+	creditActive: boolean
+} | null
+export const rpcLoadBillingReferrals = createRpcClient<
+	{ orgSlug: string },
+	BillingReferralsResponse
+>({
+	id: 'billing/loadBillingReferrals',
+	method: 'GET',
+})
 export const rpcStartCheckout = createRpcClient<
 	{
 		orgSlug: string
@@ -447,6 +450,45 @@ export const rpcLoadUsagePage = createRpcClient<
 	UsagePageResponse
 >({
 	id: 'billing/loadUsagePage',
+	method: 'GET',
+})
+export const rpcLoadBillingCheckout = createRpcClient<
+	{
+		orgSlug: string
+		plan?: string | null
+		interval?: string | null
+		promoCode?: string | null
+	},
+	BillingCheckoutPageResponse
+>({
+	id: 'billing/loadBillingCheckout',
+	method: 'GET',
+})
+export const rpcCompleteBillingCheckout = createRpcClient<
+	{ orgSlug: string; sessionId?: string | null },
+	BillingSuccessPageResponse
+>({
+	id: 'billing/completeBillingCheckout',
+	method: 'GET',
+})
+export const rpcLoadBillingMovePlan = createRpcClient<
+	{
+		orgSlug: string
+		to?: string | null
+		interval?: string | null
+		billing?: string | null
+		transferId?: string | null
+	},
+	BillingMovePlanPageResponse
+>({
+	id: 'billing/loadBillingMovePlan',
+	method: 'GET',
+})
+export const rpcLoadUsageLimits = createRpcClient<
+	{ orgSlug: string },
+	UsageLimitsResponse
+>({
+	id: 'billing/loadUsageLimits',
 	method: 'GET',
 })
 export const rpcStartCreditTopUp = createRpcClient<
@@ -676,9 +718,34 @@ export const orgBillingQuery = createPageQuery(
 	rpcLoadBillingPage,
 	{ staleTime: 10_000, freshAuthorization: true },
 )
+export const orgBillingCheckoutQuery = createPageQuery(
+	'loadBillingCheckout',
+	rpcLoadBillingCheckout,
+	{ staleTime: 0, freshAuthorization: true },
+)
+export const orgBillingSuccessQuery = createPageQuery(
+	'completeBillingCheckout',
+	rpcCompleteBillingCheckout,
+	{ staleTime: 30_000, freshAuthorization: true },
+)
+export const orgBillingMovePlanQuery = createPageQuery(
+	'loadBillingMovePlan',
+	rpcLoadBillingMovePlan,
+	{ staleTime: 10_000, freshAuthorization: true },
+)
+export const orgBillingReferralsQuery = createPageQuery(
+	'loadBillingReferrals',
+	rpcLoadBillingReferrals,
+	STANDARD_POLICY,
+)
 export const orgUsageQuery = createPageQuery(
 	'loadUsagePage',
 	rpcLoadUsagePage,
+	{ staleTime: 10_000, freshAuthorization: true },
+)
+export const orgUsageLimitsQuery = createPageQuery(
+	'loadUsageLimits',
+	rpcLoadUsageLimits,
 	{ staleTime: 10_000, freshAuthorization: true },
 )
 export const orgMembersQuery = createPageQuery(

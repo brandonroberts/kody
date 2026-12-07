@@ -121,8 +121,12 @@ vi.mock('#worker/orgs/is-personal-org.ts', () => ({
 const { testAccountMemoriesApiHandler } =
 	await import('./account-memories.test-support.ts')
 
-const { createAccountMemoriesExportHandler } =
-	await import('../../../start/server/memories-export.ts')
+const { handleAccountMemoriesExport } =
+	await import('../../../angular/http-routes/assets-and-account.ts')
+const createAccountMemoriesExportHandler =
+	(targetEnv: Env) =>
+	({ request }: { request: Request }) =>
+		handleAccountMemoriesExport(request, targetEnv)
 const exportOrgBinding = vi.hoisted(() => vi.fn())
 vi.mock('#worker/orgs/repo.ts', () => ({
 	loadOrgBindingForSlug: exportOrgBinding,

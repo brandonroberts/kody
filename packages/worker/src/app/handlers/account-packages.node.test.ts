@@ -1,5 +1,4 @@
 import type * as OrgRepo from '#worker/orgs/repo.ts'
-import type * as CloudflareWorkers from 'cloudflare:workers'
 import {
 	ownerIdFromStored,
 	personIdFromStored,
@@ -174,20 +173,6 @@ vi.mock('#worker/community/repo.ts', () => ({
 	) => mockModule.getCommunityListingByOwnerAndPackage(...args),
 }))
 
-vi.mock('@tanstack/react-start', async () => ({
-	createServerFn: (
-		await import('#worker/test-support/start-server-function.ts')
-	).createTestServerFn,
-	createServerOnlyFn: <T>(fn: T) => fn,
-}))
-vi.mock('cloudflare:workers', async (importOriginal) => ({
-	...(await importOriginal<typeof CloudflareWorkers>()),
-	env: { APP_DB: {}, COOKIE_SECRET: 'test' },
-}))
-vi.mock('@tanstack/react-start/server', () => ({
-	getRequest: () => new Request('https://example.com/_serverFn/alias'),
-	setResponseHeader: vi.fn(),
-}))
 vi.mock('#app/env.ts', () => ({ getEnv: (env: unknown) => env }))
 
 vi.mock('#worker/app-base-url.ts', () => ({
@@ -259,8 +244,6 @@ vi.mock('#worker/repo/entity-sources.ts', () => ({
 }))
 
 const { loadAccountPackagesData } = await import('../account-packages-data.ts')
-const { loadAccountPackageAlias } =
-	await import('../../../start/server/package-alias.ts')
 
 function createEnv() {
 	return {
@@ -394,74 +377,6 @@ test('packages API lists with filters, ignores invalid values, and rejects unkno
 
 	mockModule.readAuthenticatedAppUser.mockResolvedValueOnce(null as never)
 	await expect(get()).rejects.toThrow('Sign in required.')
-})
-
-test('account package detail redirects the owner to the canonical package URL', async () => {
-	mockModule.requireAuthenticatedPageUser.mockResolvedValue({
-		username: 'test-user',
-		email: 'user@example.com',
-		mcpUser: {
-			userId: personIdFromStored('stable-user-1'),
-			email: 'user@example.com',
-			username: 'test-user',
-			displayName: 'user',
-		},
-	})
-	await expect(
-		loadAccountPackageAlias({
-			data: { packageId: 'pkg-1', search: '?q=discord' },
-		}),
-	).rejects.toMatchObject({
-		options: {
-			href: '/@test-user/discord-gateway?q=discord',
-			statusCode: 302,
-		},
-	})
-	mockModule.getSavedPackageById.mockResolvedValueOnce(null)
-	mockModule.getSavedPackageByIdInAnyOrg.mockResolvedValueOnce(null)
-	await expect(
-		loadAccountPackageAlias({ data: { packageId: 'missing', search: '' } }),
-	).rejects.toMatchObject({ isNotFound: true })
-})
-
-test('native package alias redirects accessible team packages to their owning organization and requires manage access for approval', async () => {
-	mockModule.requireAuthenticatedPageUser.mockResolvedValue({
-		username: 'test-user',
-		mcpUser: { userId: personIdFromStored('stable-user-1') },
-	})
-	const { loadOrgBindingForOrg } = await import('#worker/orgs/repo.ts')
-	const { viewerCanManageSavedPackage, viewerCanReadSavedPackage } =
-		await import('#app/package-viewer-access.ts')
-	const binding = await loadOrgBindingForOrg(
-		{} as D1Database,
-		personIdFromStored('stable-user-1'),
-		ownerIdFromStored('stable-user-1'),
-	)
-	if (!binding) throw new Error('Missing fixture binding')
-	vi.mocked(loadOrgBindingForOrg).mockResolvedValueOnce({
-		...binding,
-		org: { ...binding.org, slug: 'shared-team' },
-	})
-	await expect(
-		loadAccountPackageAlias({
-			data: { packageId: 'pkg-1', search: '?q=discord' },
-		}),
-	).rejects.toMatchObject({
-		options: {
-			href: '/@shared-team/discord-gateway?q=discord',
-			statusCode: 302,
-		},
-	})
-	vi.mocked(viewerCanManageSavedPackage).mockResolvedValueOnce(false)
-	await expect(
-		loadAccountPackageAlias({
-			data: { packageId: 'pkg-1', approval: 'publish', search: '' },
-		}),
-	).rejects.toMatchObject({ isNotFound: true })
-	vi.mocked(viewerCanReadSavedPackage).mockResolvedValueOnce(false)
-	await expect(
-		loadAccountPackageAlias({ data: { packageId: 'pkg-1', search: '' } }),
-	).rejects.toMatchObject({ isNotFound: true })
 })
 
 test('packages API loads the selected package detail while list provenance is still loading', async () => {

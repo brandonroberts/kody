@@ -1,3 +1,4 @@
+import officeViewerScripts from 'virtual:kody-office-viewers'
 import {
 	ChangeDetectionStrategy,
 	Component,
@@ -63,11 +64,14 @@ import { ZipFileViewerComponent } from './zip-file-viewer.component.ts'
 	template: `
 		@switch (descriptor().kind) {
 			@case ('markdown') {
-				<kody-markdown-file-viewer [content]="content()" />
+				<kody-markdown-file-viewer [content]="content() ?? ''" />
 			}
 			@case ('json') {
 				<kody-json-file-viewer
 					[content]="content()"
+					[src]="assetSrc()"
+					[downloadUrl]="downloadSrc()"
+					[inline]="inline()"
 					[revisionId]="revisionId()"
 					[canComment]="canComment()"
 					(commentAnchorRequested)="commentAnchorRequested.emit($event)"
@@ -75,7 +79,7 @@ import { ZipFileViewerComponent } from './zip-file-viewer.component.ts'
 			}
 			@case ('csv') {
 				<kody-csv-file-viewer
-					[content]="content()"
+					[content]="content() ?? ''"
 					[revisionId]="revisionId()"
 					[canComment]="canComment()"
 					(commentAnchorRequested)="commentAnchorRequested.emit($event)"
@@ -83,14 +87,14 @@ import { ZipFileViewerComponent } from './zip-file-viewer.component.ts'
 			}
 			@case ('code') {
 				<kody-code-file-viewer
-					[content]="content()"
+					[content]="content() ?? ''"
 					[language]="descriptor().language"
 				/>
 			}
 			@case ('html') {
 				<kody-html-sandbox-viewer
 					[orgSlug]="orgSlug()"
-					[content]="content()"
+					[content]="content() ?? ''"
 					[inline]="inline()"
 				/>
 			}
@@ -153,6 +157,7 @@ import { ZipFileViewerComponent } from './zip-file-viewer.component.ts'
 					[orgSlug]="orgSlug()"
 					[src]="assetSrc()"
 					[downloadUrl]="downloadSrc()"
+					[scriptPath]="officeScripts.docx"
 					[name]="name()"
 					[inline]="inline()"
 				/>
@@ -163,6 +168,7 @@ import { ZipFileViewerComponent } from './zip-file-viewer.component.ts'
 					[orgSlug]="orgSlug()"
 					[src]="assetSrc()"
 					[downloadUrl]="downloadSrc()"
+					[scriptPath]="officeScripts.xlsx"
 					[name]="name()"
 					[inline]="inline()"
 				/>
@@ -173,6 +179,7 @@ import { ZipFileViewerComponent } from './zip-file-viewer.component.ts'
 					[orgSlug]="orgSlug()"
 					[src]="assetSrc()"
 					[downloadUrl]="downloadSrc()"
+					[scriptPath]="officeScripts.pptx"
 					[name]="name()"
 					[inline]="inline()"
 				/>
@@ -200,13 +207,15 @@ import { ZipFileViewerComponent } from './zip-file-viewer.component.ts'
 	`,
 })
 export class FileViewerHostComponent {
+	protected readonly officeScripts = officeViewerScripts
+
 	readonly orgSlug = input.required<string>()
 	readonly fileId = input.required<string>()
 	readonly revisionId = input<string | null>(null)
 	readonly name = input.required<string>()
 	readonly mediaType = input.required<string>()
 	readonly encoding = input<'utf8' | 'base64' | undefined>(undefined)
-	readonly content = input<string>('')
+	readonly content = input<string | undefined>(undefined)
 	readonly assetUrl = input<string | null>(null)
 	readonly inline = input<boolean>(false)
 	readonly canComment = input<boolean>(false)

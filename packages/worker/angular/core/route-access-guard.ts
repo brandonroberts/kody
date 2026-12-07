@@ -64,6 +64,7 @@ import {
 } from './presentation-navigation.ts'
 import {
 	classifyRouteError,
+	isRouteNotFoundError,
 	isRouteRedirectError,
 	type ClassifiedRouteError,
 	type RouteRedirectOptions,
@@ -74,6 +75,7 @@ import {
 	readDocumentActorKey,
 	wipeActorCaches,
 } from './session-identity.ts'
+import { KODY_RESPONSE_STATE } from './ssr-response-state.ts'
 
 export type SessionVerificationResult = {
 	actorKey: string | null
@@ -204,7 +206,7 @@ export class RouteAccessCoordinator {
 
 		const isServer = isPlatformServer(this.platformId)
 		const location = parsePageLocation(state.url)
-		const actorKey = isServer ? null : readDocumentActorKey()
+		const actorKey = readDocumentActorKey()
 		const matches = extractRouteMatchChain(state.root, actorKey)
 		const orgScope = orgNavigationScope(matches)
 
@@ -303,6 +305,7 @@ export const kodyRouteAccessGuard: CanActivateFn = async (route, state) => {
 	const router = inject(Router)
 	const queryClient = inject(QueryClient)
 	const platformId = inject(PLATFORM_ID)
+	const responseState = inject(KODY_RESPONSE_STATE, { optional: true })
 
 	const pending = coordinator.beginVerification(state)
 
@@ -313,6 +316,21 @@ export const kodyRouteAccessGuard: CanActivateFn = async (route, state) => {
 
 	try {
 		const verified = await pending.promise
+		if (isPlatformServer(platformId)) {
+			const needsAuth =
+				route.data?.['sessionVerification'] === 'required' ||
+				pending.orgScope !== undefined
+			if (needsAuth && !verified.actorKey) {
+				if (responseState) {
+					responseState.redirectTo = {
+						href: `/login?redirectTo=${encodeURIComponent(state.url)}`,
+						status: 302,
+					}
+				}
+				return false
+			}
+			return true
+		}
 		if (
 			isPlatformBrowser(platformId) &&
 			pending.verifyAccess &&
@@ -329,6 +347,15 @@ export const kodyRouteAccessGuard: CanActivateFn = async (route, state) => {
 		return true
 	} catch (error) {
 		if (isRouteRedirectError(error)) {
+			if (isPlatformServer(platformId)) {
+				if (responseState) {
+					responseState.redirectTo = {
+						href: error.href,
+						status: error.status ?? 302,
+					}
+				}
+				return false
+			}
 			if (error.reloadDocument) {
 				await wipeActorCaches(queryClient, pending.actorKey, null)
 			}
@@ -339,6 +366,12 @@ export const kodyRouteAccessGuard: CanActivateFn = async (route, state) => {
 				previousActorKey: pending.actorKey,
 				isBrowser: isPlatformBrowser(platformId),
 			})
+		}
+		if (isPlatformServer(platformId) && isRouteNotFoundError(error)) {
+			if (responseState && responseState.status === 200) {
+				responseState.status = 404
+			}
+			return true
 		}
 		throw error
 	}
@@ -386,6 +419,7 @@ export function createKodyPageResolver<
 		const scopeStore = inject(MatchedPageScopeStore)
 		const platformId = inject(PLATFORM_ID)
 		const serverHooks = inject(PAGE_QUERY_SERVER_HOOKS, { optional: true })
+		const responseState = inject(KODY_RESPONSE_STATE, { optional: true })
 
 		const pending = coordinator.beginVerification(state)
 		const isBrowser = isPlatformBrowser(platformId)
@@ -455,39 +489,77 @@ export function createKodyPageResolver<
 					location: pending.location,
 					orgScope: pending.orgScope,
 				})
-				const [verified, loaded] = await Promise.all([
-					pending.promise,
-					loadPageQuery(queryClient, queryOptions, false, {
-						sections,
-						anonymousDocumentCache: route.data?.['anonymousDocumentCache'] as
-							| string
-							| undefined,
-						serverHooks: serverHooks ?? undefined,
-					}),
-				])
-				verifiedActorKey = verified.actorKey
-				if (pending.verifyAccess && verifiedActorKey !== pending.actorKey) {
+				const isInitialHydration = scopeStore.getCommittedPage() === null
+				const hydratedState = isInitialHydration
+					? queryClient.getQueryState(queryOptions.queryKey)
+					: undefined
+				if (
+					isInitialHydration &&
+					hydratedState?.status === 'success' &&
+					hydratedState.data !== undefined &&
+					!hydratedState.isInvalidated
+				) {
+					const hydratedData = hydratedState.data as Record<string, unknown>
+					const head = (
+						'head' in hydratedData ? hydratedData['head'] : undefined
+					) as ResolvedDocumentHead | undefined
+					pageResult = {
+						head,
+						...(head ? { pageHeadQueryKey: queryOptions.queryKey } : {}),
+					}
+				} else {
+					const [verified, loaded] = await Promise.all([
+						pending.promise,
+						loadPageQuery(queryClient, queryOptions, false, {
+							sections,
+							anonymousDocumentCache: route.data?.['anonymousDocumentCache'] as
+								| string
+								| undefined,
+							serverHooks: serverHooks ?? undefined,
+						}),
+					])
+					verifiedActorKey = verified.actorKey
+					if (pending.verifyAccess && verifiedActorKey !== pending.actorKey) {
+						await handleActorChange({
+							client: queryClient,
+							previousActorKey: pending.actorKey,
+							nextActorKey: verifiedActorKey,
+							destination: pending.location.href ?? state.url,
+						})
+						return new Promise<ResolvedPageRouteData<TKey>>(() => {})
+					}
+					pageResult = loaded
+				}
+			}
+		} catch (error) {
+			if (isRouteRedirectError(error)) {
+				if (isPlatformServer(platformId) && responseState) {
+					responseState.redirectTo = {
+						href: error.href,
+						status: error.status ?? 302,
+					}
+				}
+				if (error.reloadDocument && isBrowser) {
 					await handleActorChange({
 						client: queryClient,
 						previousActorKey: pending.actorKey,
-						nextActorKey: verifiedActorKey,
-						destination: pending.location.href ?? state.url,
+						nextActorKey: null,
+						destination: error.href,
 					})
 					return new Promise<ResolvedPageRouteData<TKey>>(() => {})
 				}
-				pageResult = loaded
-			}
-		} catch (error) {
-			if (isRouteRedirectError(error) && error.reloadDocument && isBrowser) {
-				await handleActorChange({
-					client: queryClient,
-					previousActorKey: pending.actorKey,
-					nextActorKey: null,
-					destination: error.href,
-				})
-				return new Promise<ResolvedPageRouteData<TKey>>(() => {})
 			}
 			const classified = classifyRouteError(error)
+			if (isPlatformServer(platformId) && responseState) {
+				if (classified.kind === 'not-found' && responseState.status === 200) {
+					responseState.status = 404
+				} else if (classified.kind === 'permission-denied') {
+					responseState.status = 403
+					if (!responseState.errors.includes(error)) {
+						responseState.errors.push(error)
+					}
+				}
+			}
 			if (classified.kind === 'redirect') {
 				throw error
 			}
@@ -615,7 +687,7 @@ export function installKodyNavigationCoordinator(options: {
 
 		if (event instanceof NavigationEnd) {
 			const nextLocation = parsePageLocation(event.urlAfterRedirects)
-			const actorKey = isBrowser ? readDocumentActorKey() : null
+			const actorKey = readDocumentActorKey()
 			const matches = extractRouteMatchChain(
 				router.routerState.snapshot.root,
 				actorKey,
@@ -668,8 +740,42 @@ export function installKodyNavigationCoordinator(options: {
 		}
 	})
 
+	let restorePushState: (() => void) | null = null
+	if (isBrowser && typeof window !== 'undefined' && window.history) {
+		const origPushState = window.history.pushState.bind(window.history)
+		let syncingExternalPush = false
+		window.history.pushState = function kodyPushState(
+			data: unknown,
+			unused: string,
+			url?: string | URL | null,
+		) {
+			origPushState(data, unused, url)
+			if (syncingExternalPush || !url) return
+			// Angular Router stores a numeric `navigationId` on history state when it calls pushState itself.
+			if (typeof data === 'object' && data !== null && 'navigationId' in data) {
+				return
+			}
+			try {
+				const target = new URL(String(url), window.location.href)
+				if (target.origin !== window.location.origin) return
+				const nextUrl = `${target.pathname}${target.search}${target.hash}`
+				if (nextUrl === router.url) return
+				syncingExternalPush = true
+				void router.navigateByUrl(nextUrl, { replaceUrl: true }).finally(() => {
+					syncingExternalPush = false
+				})
+			} catch {
+				// Ignore malformed URLs passed directly to pushState.
+			}
+		}
+		restorePushState = () => {
+			window.history.pushState = origPushState
+		}
+	}
+
 	return () => {
 		subscription.unsubscribe()
+		restorePushState?.()
 		loadBridge?.dispose()
 		setRpcNavigationDestination(null)
 	}

@@ -1,4 +1,4 @@
-import { isPlatformBrowser } from '@angular/common'
+import { APP_BASE_HREF, isPlatformBrowser } from '@angular/common'
 import {
 	type ApplicationConfig,
 	inject,
@@ -18,7 +18,10 @@ import {
 	withRouterConfig,
 } from '@angular/router'
 import {
+	createPageQuery,
+	createRpcClient,
 	installKodyNavigationCoordinator,
+	IntentPreloadService,
 	MatchedPageScopeStore,
 	provideKodyQueryClient,
 	RouteAccessCoordinator,
@@ -26,8 +29,20 @@ import {
 import { provideKodyCommands } from './commands/index.ts'
 import { routes } from './app.routes.ts'
 
+const preloadAccountPageRpc = createRpcClient<string, unknown>({
+	id: 'account/loadAccountPage',
+	method: 'GET',
+})
+
+const preloadAccountPageQuery = createPageQuery(
+	'loadAccountPage',
+	preloadAccountPageRpc,
+	{ freshAuthorization: true },
+)
+
 export const appConfig: ApplicationConfig = {
 	providers: [
+		{ provide: APP_BASE_HREF, useValue: '/' },
 		provideZonelessChangeDetection(),
 		provideRouter(
 			routes,
@@ -50,6 +65,10 @@ export const appConfig: ApplicationConfig = {
 				scopeStore: inject(MatchedPageScopeStore),
 				coordinator: inject(RouteAccessCoordinator),
 				isBrowser: isPlatformBrowser(platformId),
+			})
+			inject(IntentPreloadService).register({
+				match: (location) => location.pathname === '/account',
+				queries: ({ actorKey }) => [preloadAccountPageQuery(actorKey, '')],
 			})
 		}),
 	],

@@ -401,7 +401,7 @@ async function handleVerifyDocumentPost(
 	return signedInLanding(redirectTo, cookies)
 }
 
-async function handleRestoreAccountDocumentPost(
+export async function handleRestoreAccountDocumentPost(
 	request: Request,
 	env: Env,
 ): Promise<Response> {
@@ -660,7 +660,7 @@ async function handleAgentClaimPost(
 	return seeOther(`${location.pathname}${location.search}`)
 }
 
-async function handleGuestClaimPost(
+export async function handleGuestClaimPost(
 	request: Request,
 	env: Env,
 	code: string,

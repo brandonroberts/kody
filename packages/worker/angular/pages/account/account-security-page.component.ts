@@ -107,7 +107,7 @@ import { AccountNavComponent, type AccountPageResponse } from './account-rpc.ts'
 						</kody-section>
 					</section>
 
-					<section class="account-card">
+					<section class="account-card" aria-label="Connected accounts">
 						<kody-section
 							title="Connected sign-in providers"
 							description="External identity providers linked to this account."

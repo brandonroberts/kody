@@ -9,6 +9,7 @@ const state = vi.hoisted(() => ({
 	request: new Request('https://kody.test/@blocked/-/secrets'),
 	env: { APP_DB: {}, COOKIE_SECRET: 'request-secret' },
 }))
+vi.mock('#app/env.ts', () => ({ getEnv: (env: unknown) => env }))
 vi.mock('#app/auth-session.ts', () => ({ setAuthSessionSecret: vi.fn() }))
 vi.mock('#app/request-auth-cache.ts', () => ({
 	loadResolvedRequestAuth: state.auth,
@@ -29,18 +30,11 @@ vi.mock('#worker/request-context/request-context.ts', () => ({
 vi.mock('#worker/account/deletion-state.ts', () => ({
 	withAccountWriteLease: state.lease,
 }))
-vi.mock('../../start/server/request-env.ts', () => ({
-	getStartRequestEnv: () => state.env,
-}))
-vi.mock('@tanstack/react-start/server', () => ({
-	getRequest: () => state.request,
-	setResponseHeader: vi.fn(),
-}))
 import {
 	readAuthenticatedAppUser,
 	readAuthenticatedAppUserForDeletion,
 } from './authenticated-user.ts'
-import { withWebsiteMutation } from '../../start/server/mutation-context.ts'
+import { withWebsiteMutation } from '../../angular/server/handlers/_context.ts'
 
 beforeEach(() => {
 	vi.clearAllMocks()
@@ -74,7 +68,18 @@ test('denied resource cannot inherit personal binding or execute a website write
 		'person_test',
 	)
 	const write = vi.fn()
-	await expect(withWebsiteMutation({}, write)).rejects.toThrow('sign in')
+	await expect(
+		withWebsiteMutation(
+			{
+				request: state.request,
+				env,
+				responseHeaders: new Headers(),
+				allowReplicaReads: () => {},
+			},
+			{},
+			write,
+		),
+	).rejects.toThrow('sign in')
 	expect(state.personal).toHaveBeenCalledWith(env.APP_DB, 'person_test')
 	expect(state.derive).not.toHaveBeenCalled()
 	expect(state.flags).not.toHaveBeenCalled()

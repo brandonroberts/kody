@@ -34,14 +34,6 @@ vi.mock('#worker/jobs/jobs-data.ts', () => ({
 	jobsService: () => null,
 }))
 
-const startRequest = vi.hoisted(() => ({ env: null as Env | null }))
-vi.mock('../../start/server/request-env.ts', () => ({
-	getStartRequestEnv() {
-		if (!startRequest.env) throw new Error('no Start request env in this test')
-		return startRequest.env
-	},
-}))
-
 vi.spyOn(JobManager, 'syncJobManagerAlarm').mockResolvedValue({
 	ok: true,
 	userId: ownerIdFromStored('mock'),
@@ -55,8 +47,8 @@ const { readLiveAuthSession } = await import('#app/request-auth-cache.ts')
 const { leaveAccountRecovery, loadAccountRecoveryPage, restoreDeletedAccount } =
 	await import('./account-recovery-operations.ts')
 
-const { restoreAccountDocumentPost } =
-	await import('../../start/server/auth-document-protocol.ts')
+const { handleRestoreAccountDocumentPost } =
+	await import('../../angular/http-routes/auth-and-protocols.ts')
 
 const msw = createMswNodeServer()
 const email = 'returning@example.com'
@@ -387,10 +379,8 @@ test('the plain form post gives up the deleted account and clears the recovery c
 		request: recoveryRequest(cookie),
 	})
 	if (!page.ok) throw new Error('expected the restore page')
-	startRequest.env = env
-
-	const response = await restoreAccountDocumentPost({
-		request: new Request('https://kody.test/restore-account', {
+	const response = await handleRestoreAccountDocumentPost(
+		new Request('https://kody.test/restore-account', {
 			method: 'POST',
 			headers: {
 				Cookie: cookie,
@@ -399,7 +389,8 @@ test('the plain form post gives up the deleted account and clears the recovery c
 			},
 			body: new URLSearchParams({ csrf: page.csrf, intent: 'new-account' }),
 		}),
-	})
+		env,
+	)
 
 	expect(response.status).toBe(303)
 	expect(response.headers.get('Location')).toBe('/signup')

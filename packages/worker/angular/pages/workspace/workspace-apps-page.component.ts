@@ -1,10 +1,13 @@
+import { isPlatformBrowser } from '@angular/common'
 import {
 	ChangeDetectionStrategy,
 	Component,
 	computed,
 	effect,
 	inject,
+	PLATFORM_ID,
 } from '@angular/core'
+import { ActivatedRoute, Router } from '@angular/router'
 import {
 	KodyButtonComponent,
 	KodyIconComponent,
@@ -123,6 +126,9 @@ import { orgAppsQuery } from './workspace-rpc.ts'
 export class WorkspaceAppsPageComponent {
 	private readonly scope = injectMatchedPageScope()
 	private readonly headService = inject(DocumentHeadService)
+	private readonly router = inject(Router)
+	private readonly route = inject(ActivatedRoute)
+	private readonly platformId = inject(PLATFORM_ID)
 
 	protected readonly orgSlug = computed(() => this.scope().orgSlug ?? '')
 	protected readonly actorKey = computed(() => this.scope().actorKey)
@@ -138,5 +144,17 @@ export class WorkspaceAppsPageComponent {
 				title: `Apps · @${this.orgSlug()} | Kody`,
 			})
 		})
+
+		if (
+			isPlatformBrowser(this.platformId) &&
+			!this.route.snapshot.queryParamMap.has('view')
+		) {
+			void this.router.navigate([], {
+				relativeTo: this.route,
+				queryParams: { view: 'cards' },
+				queryParamsHandling: 'merge',
+				replaceUrl: true,
+			})
+		}
 	}
 }

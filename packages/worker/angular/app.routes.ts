@@ -2,11 +2,15 @@ import {
 	ChangeDetectionStrategy,
 	Component,
 	inject,
-	InjectionToken,
 	type OnInit,
 } from '@angular/core'
 import { Title } from '@angular/platform-browser'
-import { type Route, RouterLink, type Routes } from '@angular/router'
+import type { Route, Routes } from '@angular/router'
+import {
+	KODY_RESPONSE_STATE,
+	type KodySsrResponseState,
+} from '#angular/core/index.ts'
+import { KodyNotFoundPageComponent } from './components/not-found-page.component.ts'
 import { accountRoutes } from './routes/account.routes.ts'
 import { adminRoutes } from './routes/admin.routes.ts'
 import { authRoutes } from './routes/auth.routes.ts'
@@ -15,32 +19,16 @@ import { operationsRoutes } from './routes/operations.routes.ts'
 import { publicRoutes } from './routes/public.routes.ts'
 import { workspaceRoutes } from './routes/workspace.routes.ts'
 
-export type KodySsrResponseState = {
-	status: number
-	redirectTo?: { href: string; status: number }
-	headers: Headers
-	errors: Array<unknown>
-}
-
-export const KODY_RESPONSE_STATE = new InjectionToken<KodySsrResponseState>(
-	'KODY_RESPONSE_STATE',
-)
+export { KODY_RESPONSE_STATE, type KodySsrResponseState }
 
 @Component({
 	selector: 'kody-not-found-fallback',
 	standalone: true,
-	imports: [RouterLink],
+	imports: [KodyNotFoundPageComponent],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	template: `
-		<main
-			id="main"
-			tabindex="-1"
-			style="max-width: 48rem; margin: 0 auto; padding: 4rem 1.5rem;"
-			data-testid="not-found-page"
-		>
-			<h1>Page not found</h1>
-			<p>The page you requested could not be found.</p>
-			<a routerLink="/">Go home</a>
+		<main id="main" tabindex="-1">
+			<kody-not-found-page />
 		</main>
 	`,
 })

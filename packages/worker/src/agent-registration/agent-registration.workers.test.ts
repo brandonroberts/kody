@@ -12,7 +12,7 @@ import { originWorkerHandler } from '../origin-handler.ts'
 import { agentClaimGrantType } from './grant-type.ts'
 import { decideAgentClaimForPerson, lookupAgentClaim } from './verification.ts'
 
-vi.mock('../../start/server.ts', () => ({
+vi.mock('../../angular/server.ts', () => ({
 	renderNativeDocument: async () => new Response('not used', { status: 500 }),
 }))
 

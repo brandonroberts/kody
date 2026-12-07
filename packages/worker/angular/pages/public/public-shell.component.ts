@@ -2,12 +2,14 @@ import {
 	ChangeDetectionStrategy,
 	Component,
 	computed,
+	effect,
 	inject,
 	signal,
 } from '@angular/core'
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop'
 import { NavigationEnd, Router, RouterOutlet } from '@angular/router'
 import { filter } from 'rxjs'
+import { KodyCommandService } from '#angular/commands/index.ts'
 import {
 	KodySiteFooterComponent,
 	KodySiteHeaderComponent,
@@ -50,15 +52,16 @@ import { safeActorKey } from './public-rpc.ts'
 			[showAdminLink]="showAdminLink()"
 			[currentPathname]="currentPathname()"
 		/>
-		<div class="kody-public-main">
+		<main id="main" tabindex="-1" class="kody-public-main">
 			<router-outlet />
-		</div>
+		</main>
 		<kody-site-footer [loggedIn]="loggedIn()" />
 		<kody-toaster />
 	`,
 })
 export class PublicShellLayoutComponent {
 	private readonly router = inject(Router)
+	private readonly commandService = inject(KodyCommandService)
 	protected readonly preloader = inject(IntentPreloadService, {
 		optional: true,
 	})
@@ -114,6 +117,27 @@ export class PublicShellLayoutComponent {
 	)
 
 	constructor() {
+		effect(() => {
+			const shell = this.shellQuery.data()
+			if (!shell) return
+			if (shell.session) {
+				this.commandService.setSession({
+					username: shell.session.username ?? undefined,
+					roles: shell.session.roles ? [...shell.session.roles] : [],
+					featureFlags: shell.session.featureFlags,
+					organizations: shell.session.organizations.map((org) => ({
+						slug: org.slug,
+						name: org.displayName?.trim() || org.slug,
+						displayName: org.displayName ?? undefined,
+						personal: org.personal,
+						role: org.role ?? (org.personal ? 'owner' : null),
+					})),
+				})
+			} else {
+				this.commandService.setSession(null)
+			}
+		})
+
 		this.router.events
 			.pipe(
 				filter(

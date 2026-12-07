@@ -18,6 +18,7 @@ import {
 	KodyFieldComponent,
 	KodyInlineComponent,
 	KodyInputComponent,
+	KodyInputDirective,
 	KodyMarkComponent,
 	KodySiteLinkComponent,
 	KodyStackComponent,
@@ -44,6 +45,7 @@ import {
 		KodyFieldComponent,
 		KodyInlineComponent,
 		KodyInputComponent,
+		KodyInputDirective,
 		KodyMarkComponent,
 		KodySiteLinkComponent,
 		KodyStackComponent,
@@ -91,9 +93,21 @@ import {
 			color: var(--color-text-muted);
 			font-size: var(--font-size-sm, 0.875rem);
 		}
+		.password-field {
+			display: grid;
+			gap: var(--space-xs, 0.375rem);
+		}
+		.password-row {
+			display: flex;
+			align-items: center;
+			gap: var(--space-xs, 0.375rem);
+		}
+		.password-row input {
+			flex: 1 1 auto;
+		}
 	`,
 	template: `
-		<div class="auth-shell">
+		<main id="main" tabindex="-1" class="auth-shell">
 			<kody-stack gap="lg">
 				<kody-inline gap="sm" justify="center">
 					<kody-site-link href="/">
@@ -104,7 +118,7 @@ import {
 				<section class="auth-card" aria-labelledby="login-heading">
 					<kody-stack gap="md">
 						<kody-stack gap="xs">
-							<h1 id="login-heading" class="auth-title">Sign in to Kody</h1>
+							<h1 id="login-heading" class="auth-title">Welcome back</h1>
 							<p class="auth-subtitle">
 								Access your workspaces, credentials, and agent runs.
 							</p>
@@ -137,17 +151,36 @@ import {
 									/>
 								</kody-field>
 
-								<kody-field label="Password">
-									<kody-input
-										type="password"
-										name="password"
-										autocomplete="current-password"
-										[value]="password()"
-										(valueChange)="password.set($event)"
-										[required]="true"
-										[disabled]="submitting()"
-									/>
-								</kody-field>
+								<div class="password-field">
+									<label for="login-password" class="kody-field-label">
+										Password
+									</label>
+									<div class="password-row">
+										<input
+											id="login-password"
+											kodyInput
+											[type]="showPassword() ? 'text' : 'password'"
+											name="password"
+											autocomplete="current-password"
+											[value]="password()"
+											(input)="password.set($any($event.target).value)"
+											required
+											[disabled]="submitting()"
+										/>
+										<kody-button
+											type="button"
+											variant="ghost"
+											size="sm"
+											[ariaLabel]="
+												showPassword() ? 'Hide password' : 'Show password'
+											"
+											[ariaPressed]="showPassword()"
+											(clicked)="showPassword.set(!showPassword())"
+										>
+											{{ showPassword() ? 'Hide' : 'Show' }}
+										</kody-button>
+									</div>
+								</div>
 
 								<kody-button
 									type="submit"
@@ -201,7 +234,7 @@ import {
 					</kody-stack>
 				</section>
 			</kody-stack>
-		</div>
+		</main>
 	`,
 })
 export class LoginPageComponent {
@@ -216,6 +249,7 @@ export class LoginPageComponent {
 	protected readonly view = this.machine.view
 	protected readonly identifier = signal('')
 	protected readonly password = signal('')
+	protected readonly showPassword = signal(false)
 	protected readonly providers = signal<ReadonlyArray<AuthProviderSummary>>([])
 	protected readonly passkeyBusy = signal(false)
 	protected readonly redirectTo = signal<string | null>(null)

@@ -1,8 +1,10 @@
+import { isPlatformBrowser } from '@angular/common'
 import {
 	ChangeDetectionStrategy,
 	Component,
 	computed,
 	inject,
+	PLATFORM_ID,
 	signal,
 } from '@angular/core'
 import { ActivatedRoute } from '@angular/router'
@@ -113,7 +115,7 @@ const ONBOARDING_SERVICES = [
 		}
 	`,
 	template: `
-		<div class="onboarding-shell">
+		<main id="main" tabindex="-1" class="onboarding-shell">
 			<kody-stack gap="lg">
 				<kody-stack gap="xs">
 					<kody-inline gap="sm" justify="between">
@@ -157,7 +159,10 @@ const ONBOARDING_SERVICES = [
 							title="Connect your AI agent"
 							description="Pick your client to copy the MCP connection command."
 						>
-							<div class="onboarding-grid">
+							<div
+								class="onboarding-grid"
+								data-testid="onboarding-agent-picker"
+							>
 								@for (agent of agents; track agent.id) {
 									<div class="choice-card">
 										<kody-stack gap="sm">
@@ -289,13 +294,14 @@ const ONBOARDING_SERVICES = [
 					</section>
 				}
 			</kody-stack>
-		</div>
+		</main>
 	`,
 })
 export class OnboardingPageComponent {
 	private readonly route = inject(ActivatedRoute)
 	private readonly head = inject(DocumentHeadService)
 	private readonly rpc = injectRpcCaller()
+	private readonly platformId = inject(PLATFORM_ID)
 
 	protected readonly agents = ONBOARDING_AGENTS
 	protected readonly services = ONBOARDING_SERVICES
@@ -328,7 +334,9 @@ export class OnboardingPageComponent {
 		this.head.applyRouteHeadKey('onboarding', {
 			pathname: `/onboarding/step-${routeStep}`,
 		})
-		void this.loadChecklist()
+		if (isPlatformBrowser(this.platformId)) {
+			void this.loadChecklist()
+		}
 	}
 
 	private async loadChecklist(): Promise<void> {

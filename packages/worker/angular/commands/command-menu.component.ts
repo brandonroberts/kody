@@ -17,6 +17,7 @@ import {
 import { NavigationEnd, Router } from '@angular/router'
 import {
 	formatForDisplay,
+	injectAppHotkeys,
 	injectHotkey,
 	injectHotkeys,
 	injectHotkeysContext,
@@ -31,10 +32,11 @@ import {
 	KodyButtonComponent,
 	KodyIconComponent,
 } from '#angular/components/index.ts'
-import { injectRpcCaller } from '#angular/core/index.ts'
+import { injectRpcCaller, readDocumentActorKey } from '#angular/core/index.ts'
 import { writeClipboardText } from '#client/clipboard.ts'
 import { toast } from '#client/toast.ts'
 import { routes } from '#universal/routes.ts'
+import type { OrgRole } from '@kody-internal/shared/request-context.ts'
 import {
 	bindCommandServicePersistence,
 	KodyCommandService,
@@ -58,6 +60,14 @@ type SearchCommandsResult = {
 		name: string
 		kodyId: string
 		ownerUsername: string
+	}>
+	credentials?: ReadonlyArray<{
+		id: string
+		name: string
+		kind: string
+		provider?: string | null
+		status?: string
+		orgSlug: string
 	}>
 }
 
@@ -124,6 +134,7 @@ let dialogIdCounter = 0
 						[attr.aria-activedescendant]="activeOptionId()"
 						aria-autocomplete="list"
 						autocomplete="off"
+						autofocus
 						maxlength="200"
 					/>
 					<kody-button
@@ -611,9 +622,9 @@ export class KodyCommandDialogPanelComponent {
 
 	private readonly resourceCommands = computed<Array<Command>>(() => {
 		const data = this.searchQuery.data()
-		if (!data?.items?.length) return []
+		if (!data) return []
 		const slug = this.selectedSlug()
-		return data.items.map((item) => ({
+		const repoCommands: Array<Command> = (data.items ?? []).map((item) => ({
 			id: `repository:${slug ?? item.ownerUsername}:${item.id}`,
 			title: item.name,
 			subtitle: `@${item.ownerUsername}/${item.kodyId}`,
@@ -625,6 +636,18 @@ export class KodyCommandDialogPanelComponent {
 				kodyId: item.kodyId,
 			}),
 		}))
+		const credCommands: Array<Command> = (data.credentials ?? []).map(
+			(cred) => ({
+				id: `credential:${cred.orgSlug}:${cred.id}`,
+				title: cred.name,
+				subtitle: `${cred.kind}${cred.provider ? ` · ${cred.provider}` : cred.status ? ` · ${cred.status}` : ''}`,
+				keywords: `${cred.kind} ${cred.provider ?? ''}`,
+				kind: 'credential' as const,
+				icon: 'key' as const,
+				href: `/@${encodeURIComponent(cred.orgSlug)}/-/credentials/${encodeURIComponent(cred.id)}`,
+			}),
+		)
+		return [...repoCommands, ...credCommands]
 	})
 
 	private readonly allCommands = computed<Array<Command>>(() => {
@@ -858,16 +881,57 @@ export class KodyCommandDialogPanelComponent {
 			}),
 		)
 
-		let previousOpener: Element | null = null
-		afterNextRender(() => {
+		let previousOpener: Element | null = this.commandService.lastOpener
+		let opened = false
+		const focusSearchInput = () => {
+			const input = this.searchInputEl()?.nativeElement
+			if (!input) return false
+			input.focus()
+			return this.doc.activeElement === input
+		}
+		const ensureDialogOpen = () => {
 			if (!isPlatformBrowser(this.platformId)) return
 			const dialog = this.dialogEl()?.nativeElement
 			if (!dialog) return
-			previousOpener = this.doc.activeElement
+			if (
+				!previousOpener &&
+				this.doc.activeElement &&
+				this.doc.activeElement !== dialog
+			) {
+				previousOpener = this.doc.activeElement
+			}
 			if (!dialog.open && typeof dialog.showModal === 'function') {
 				dialog.showModal()
 			}
-			this.searchInputEl()?.nativeElement.focus()
+			if (!opened && !this.confirmation()) {
+				const input = this.searchInputEl()?.nativeElement
+				if (input) {
+					opened = true
+					input.focus()
+					queueMicrotask(() => {
+						if (
+							this.dialogEl()?.nativeElement.open &&
+							!this.confirmation() &&
+							this.doc.activeElement !== input
+						) {
+							input.focus()
+						}
+					})
+				}
+			}
+		}
+
+		effect(() => {
+			this.dialogEl()
+			this.searchInputEl()
+			ensureDialogOpen()
+		})
+
+		afterNextRender(() => {
+			ensureDialogOpen()
+			if (!this.confirmation()) {
+				focusSearchInput()
+			}
 		})
 
 		effect(() => {
@@ -881,8 +945,10 @@ export class KodyCommandDialogPanelComponent {
 			if (this.debounceHandle) clearTimeout(this.debounceHandle)
 			const dialog = this.dialogEl()?.nativeElement
 			if (dialog?.open) dialog.close()
-			if (previousOpener instanceof HTMLElement && previousOpener.isConnected) {
-				previousOpener.focus()
+			const opener = previousOpener ?? this.commandService.lastOpener
+			this.commandService.lastOpener = null
+			if (opener instanceof HTMLElement && opener.isConnected) {
+				opener.focus()
 			}
 		})
 	}
@@ -1008,6 +1074,7 @@ export class KodyCommandDialogPanelComponent {
 		if (this.confirmation()) {
 			this.confirmation.set(null)
 			if (isPlatformBrowser(this.platformId)) {
+				queueMicrotask(() => this.searchInputEl()?.nativeElement.focus())
 				requestAnimationFrame(() => this.searchInputEl()?.nativeElement.focus())
 			}
 		} else if (this.actionsTarget()) {
@@ -1055,6 +1122,52 @@ export class KodyCommandMenuComponent {
 	private readonly doc = inject(DOCUMENT)
 	private readonly platformId = inject(PLATFORM_ID)
 	private readonly destroyRef = inject(DestroyRef)
+	private readonly rpc = injectRpcCaller()
+
+	private readonly shellQuery = injectQuery(() => {
+		const isBrowser = isPlatformBrowser(this.platformId)
+		const actorKey = this.safeActorKey()
+		const pathname = this.commandService.pathname()
+		const shouldLoad =
+			isBrowser &&
+			actorKey !== null &&
+			this.commandService.session() === null &&
+			(pathname.startsWith('/account') ||
+				this.commandService.menuOpen() ||
+				this.commandService.shortcutsOpen())
+		return {
+			queryKey: ['shell', actorKey, '', null] as const,
+			queryFn: ({ signal }: { signal: AbortSignal }) =>
+				this.rpc.call<
+					{ pathname: string; search: string },
+					{
+						session: {
+							username?: string | null
+							roles?: ReadonlyArray<string>
+							featureFlags?: Record<string, boolean>
+							organizations: ReadonlyArray<{
+								slug: string
+								displayName?: string | null
+								personal?: boolean
+								role?: OrgRole | null
+							}>
+						} | null
+					}
+				>('shell/loadShell', 'GET', { pathname: '/', search: '' }, { signal }),
+			enabled: shouldLoad,
+			staleTime: 60_000,
+			gcTime: 5 * 60_000,
+			retry: false,
+		}
+	})
+
+	private safeActorKey(): string | null {
+		try {
+			return readDocumentActorKey()
+		} catch {
+			return null
+		}
+	}
 
 	constructor() {
 		bindCommandServicePersistence(this.commandService)
@@ -1075,18 +1188,37 @@ export class KodyCommandMenuComponent {
 		})
 		this.destroyRef.onDestroy(() => navSub.unsubscribe())
 
-		// Hydrate saved custom hotkeys on browser mount
-		afterNextRender(() => {
+		// Sync shell session into KodyCommandService when loaded
+		effect(() => {
+			const shell = this.shellQuery.data()
+			if (!shell?.session) return
+			this.commandService.setSession({
+				username: shell.session.username ?? undefined,
+				roles: shell.session.roles ? [...shell.session.roles] : [],
+				featureFlags: shell.session.featureFlags,
+				organizations: shell.session.organizations.map((org) => ({
+					slug: org.slug,
+					name: org.displayName?.trim() || org.slug,
+					displayName: org.displayName ?? undefined,
+					personal: org.personal,
+					role: org.role ?? (org.personal ? 'owner' : null),
+				})),
+			})
+		})
+
+		// Hydrate saved custom hotkeys whenever active actor session settles on browser
+		effect(() => {
+			const username = this.commandService.session()?.username
 			if (isPlatformBrowser(this.platformId)) {
-				this.commandService.loadCustomHotkeysForActor(
-					this.commandService.session()?.username,
-				)
+				this.commandService.loadCustomHotkeysForActor(username)
 			}
 		})
 
-		// Mod+K opens command menu
+		const resolvedAppHotkeys = injectAppHotkeys()
+
+		// Mod+K (or customized binding) opens command menu
 		injectHotkey(
-			appHotkeys['commands.open'],
+			() => resolvedAppHotkeys()['commands.open'],
 			() => this.commandService.toggleMenu(),
 			() => ({
 				requireReset: true,
@@ -1095,9 +1227,9 @@ export class KodyCommandMenuComponent {
 			}),
 		)
 
-		// ? opens keyboard shortcuts dialog (unless modal/fullscreen covers it)
+		// ? (or customized binding) opens keyboard shortcuts dialog
 		injectHotkey(
-			appHotkeys['shortcuts.open'],
+			() => resolvedAppHotkeys()['shortcuts.open'],
 			() => {
 				if (!isPlatformBrowser(this.platformId)) return
 				if (
@@ -1110,33 +1242,37 @@ export class KodyCommandMenuComponent {
 			{ requireReset: true },
 		)
 
-		// / focuses the page's search input if present, otherwise opens command menu
-		injectHotkey(appHotkeys['search.focus'], () => {
-			if (!isPlatformBrowser(this.platformId)) return
-			const fields = Array.from(
-				this.doc.querySelectorAll<HTMLInputElement>(
-					'main input[type="search"], main input[role="searchbox"]',
-				),
-			)
-			const visible = fields.find(
-				(el) => el.getClientRects().length > 0 && !el.disabled,
-			)
-			if (visible) {
-				visible.focus()
-			} else {
-				this.commandService.openMenu()
-			}
-		})
+		// / (or customized binding) focuses page search input or opens command menu
+		injectHotkey(
+			() => resolvedAppHotkeys()['search.focus'],
+			() => {
+				if (!isPlatformBrowser(this.platformId)) return
+				const fields = Array.from(
+					this.doc.querySelectorAll<HTMLInputElement>(
+						'main input[type="search"], main input[role="searchbox"]',
+					),
+				)
+				const visible = fields.find(
+					(el) => el.getClientRects().length > 0 && !el.disabled,
+				)
+				if (visible) {
+					visible.focus()
+				} else {
+					this.commandService.openMenu()
+				}
+			},
+		)
 
-		// Two-key Go-To navigation chords (G O, G R, G J, G C, G M, G A, G W, G S, G D)
+		// Go-To navigation chords (using reactive resolvedAppHotkeys so custom shortcuts work)
 		injectHotkeys(() => {
 			const catalog = this.commandService.catalog()
+			const resolved = resolvedAppHotkeys()
 			return navigationHotkeys.map(([id, title]) => {
 				const command = catalog.find(
 					(item) => item.kind === 'page' && item.title === title,
 				)
 				return {
-					hotkey: appHotkeys[id],
+					hotkey: resolved[id],
 					callback: () => {
 						if (command?.href) {
 							void this.router

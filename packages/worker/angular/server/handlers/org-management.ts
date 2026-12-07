@@ -14,7 +14,9 @@ import {
 	loadOrgMemberInviteLinks as loadOrgMemberInviteLinksData,
 	loadOrgMembersData,
 	loadOrgPendingMemberInvites as loadOrgPendingMemberInvitesData,
+	removeOrganizationMember,
 } from '#app/handlers/org-members.ts'
+import { requireOperationResult } from '#app/operation-result.ts'
 import {
 	loadCustomDomainsView,
 	loadOrgSettingsData,
@@ -321,6 +323,27 @@ export const loadOrgMembers = defineServerFn({
 			includeInvites: false,
 		})
 	},
+})
+
+export const removeOrgMember = defineServerFn({
+	id: 'org/removeOrgMember',
+	method: 'POST',
+	input: slugInput.extend({ userId: z.string().trim().min(1) }),
+	handler: async (data, ctx) =>
+		withWebsiteMutation(
+			ctx,
+			{ scope: { orgSlug: data.slug } },
+			async (context) =>
+				requireOperationResult(
+					await removeOrganizationMember({
+						request: context.request,
+						env: context.env,
+						user: context.user,
+						orgSlug: data.slug,
+						userId: data.userId,
+					}),
+				),
+		),
 })
 
 export const loadOrgInviteTeamOptions = defineServerFn({

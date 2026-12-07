@@ -5,7 +5,8 @@ import {
 	setAuthSessionSecret,
 	type AuthSession,
 } from '#app/auth-session.ts'
-import { loadAccountPage } from '../../../start/server/account-page.ts'
+import { loadAccountPage } from '../../../angular/server/handlers/account.ts'
+import { invokeServerFnDirect } from '../../../angular/server/rpc.ts'
 import { loadSessionInfo } from '#app/session-info.ts'
 import { executePreparedD1Batch } from '#worker/test-support/d1-prepared-batch.ts'
 import {
@@ -42,29 +43,11 @@ vi.mock('#app/account-connections-data.ts', () => ({
 	})),
 }))
 
-const native = vi.hoisted(() => ({
-	env: {} as Env,
+const native = {
 	request: new Request('https://example.com/account'),
-	setResponseHeader: vi.fn(),
-}))
-vi.mock('cloudflare:workers', async (importOriginal) => ({
-	...(await importOriginal<Record<string, unknown>>()),
-	get env() {
-		return native.env
-	},
-}))
-vi.mock('@tanstack/react-start/server', () => ({
-	getRequest: () => native.request,
-	setResponseHeader: native.setResponseHeader,
-}))
+	responseHeaders: new Headers(),
+}
 vi.mock('#app/env.ts', () => ({ getEnv: (env: Env) => env }))
-vi.mock('@tanstack/react-start', async () => ({
-	getGlobalStartContext: () => ({ env: native.env }),
-	createServerFn: (
-		await import('#worker/test-support/start-server-function.ts')
-	).createTestServerFn,
-	createServerOnlyFn: <T>(fn: T) => fn,
-}))
 
 type Rows = Array<Record<string, unknown>>
 
@@ -152,12 +135,19 @@ function createAccountEnv(
 async function getAccount(env: Env, session: AuthSession) {
 	setAuthSessionSecret(testCookieSecret)
 	const cookie = await createAuthCookie(session, false)
-	native.env = env
 	native.request = new Request('https://example.com/account', {
 		headers: { Cookie: cookie },
 	})
-	native.setResponseHeader.mockClear()
-	return loadAccountPage({ data: '' })
+	native.responseHeaders = new Headers()
+	return invokeServerFnDirect(
+		loadAccountPage,
+		{ search: '', view: 'profile' as const },
+		{
+			request: native.request,
+			env,
+			responseHeaders: native.responseHeaders,
+		},
+	)
 }
 
 test('native account loader redirects to login with a session-destroy cookie for stale, deleting, or soft-deleted accounts', async () => {
@@ -202,14 +192,12 @@ test('native account loader redirects to login with a session-destroy cookie for
 		await expect(
 			getAccount(env, { stableUserId, email, rememberMe: false }),
 		).rejects.toMatchObject({
-			options: {
-				statusCode: 302,
+			redirect: {
+				status: 302,
 				href: 'https://example.com/login?redirectTo=%2Faccount',
 			},
 		})
-		const cookie = native.setResponseHeader.mock.calls.find(
-			([name]) => name === 'Set-Cookie',
-		)?.[1] as string | undefined
+		const cookie = native.responseHeaders.get('Set-Cookie') ?? ''
 		expect(cookie).toContain('kody_session=')
 		expect(cookie).toContain('Max-Age=0')
 	}

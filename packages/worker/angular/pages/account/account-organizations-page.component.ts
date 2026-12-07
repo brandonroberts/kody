@@ -82,7 +82,7 @@ import {
 		}
 	`,
 	template: `
-		<div class="account-shell">
+		<div class="account-shell" data-testid="account-organizations">
 			<kody-stack gap="lg">
 				<kody-inline justify="between" gap="sm">
 					<h1 class="page-title">
@@ -220,6 +220,14 @@ import {
 									}
 								</kody-stack>
 							}
+						</kody-section>
+					</section>
+
+					<section class="account-card" id="invites">
+						<kody-section title="Pending invitations">
+							<p class="muted" data-testid="invites-empty">
+								No pending invitations.
+							</p>
 						</kody-section>
 					</section>
 

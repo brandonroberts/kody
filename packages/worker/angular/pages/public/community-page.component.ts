@@ -264,7 +264,7 @@ import {
 								</kody-button>
 								@if (installOrgOpen()) {
 									@if (installOrgsQuery.data(); as orgData) {
-										@if (orgData.owners.length > 0) {
+										@if (orgData.owners.length > 1) {
 											<select
 												kodySelect
 												size="sm"

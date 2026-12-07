@@ -26,6 +26,8 @@ import {
  * once; pages can register contextual commands via `registerPageCommands()`
  * (automatically cleaned up on destroy) or update session/pathname signals.
  */
+const customHotkeysSignal = signal<CustomHotkeys>({})
+
 @Injectable({ providedIn: 'root' })
 export class KodyCommandService {
 	private readonly registrations = signal<
@@ -37,7 +39,8 @@ export class KodyCommandService {
 	readonly shortcutsOpen = signal(false)
 	readonly session = signal<SessionInfo | CommandSessionLike | null>(null)
 	readonly pathname = signal('/')
-	readonly customHotkeys = signal<CustomHotkeys>({})
+	readonly customHotkeys = customHotkeysSignal
+	lastOpener: Element | null = null
 
 	readonly actor = this.actorSignal.asReadonly()
 
@@ -62,6 +65,9 @@ export class KodyCommandService {
 	)
 
 	openMenu(): void {
+		if (typeof document !== 'undefined') {
+			this.lastOpener = document.activeElement
+		}
 		this.shortcutsOpen.set(false)
 		this.menuOpen.set(true)
 	}
@@ -159,11 +165,12 @@ export function provideKodyCommands(): EnvironmentProviders {
 	return makeEnvironmentProviders([
 		provideHotkeys({
 			appHotkeys,
-			customHotkeys: () => inject(KodyCommandService).customHotkeys(),
+			customHotkeys: () => customHotkeysSignal(),
 			onCustomHotkeysChange: (next) => {
-				// Bound inside injection context via service singleton when provided at root
 				if (activeCommandService) {
 					activeCommandService.updateCustomHotkeys(next)
+				} else {
+					customHotkeysSignal.set(next)
 				}
 			},
 		}),

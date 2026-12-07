@@ -191,12 +191,21 @@ export const loadPackage = defineServerFn({
 			ownerProfilePublic: result.ownerProfilePublic,
 			viewerIsOwner: result.viewerIsOwner,
 			viewerCanManage: result.viewerCanManage,
-			viewerCanManageAccess: result.viewerCanManageAccess,
-			viewerCanSeeConnectedPeople: result.viewerCanSeeConnectedPeople,
+			viewerCanManageAccess:
+				'viewerCanManageAccess' in result
+					? Boolean(result.viewerCanManageAccess)
+					: false,
+			viewerCanSeeConnectedPeople:
+				'viewerCanSeeConnectedPeople' in result
+					? Boolean(result.viewerCanSeeConnectedPeople)
+					: false,
 			hasPackage: result.hasPackage,
 			packageShaped: result.packageShaped === true,
 			repoActions: result.repoActions ?? null,
-			openMergeRequestCount: result.openMergeRequestCount,
+			openMergeRequestCount:
+				'openMergeRequestCount' in result
+					? result.openMergeRequestCount
+					: undefined,
 			iconUrl:
 				listing?.iconUrl ??
 				resolvePackageListIconUrl({

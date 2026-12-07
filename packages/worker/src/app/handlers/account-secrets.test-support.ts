@@ -1,4 +1,4 @@
-import { connectSecretsInput } from '../../../start/connect-input.ts'
+import { connectSecretsInput } from '#universal/connect-input.ts'
 import {
 	loadAccountSecretsSelection,
 	readAccountSecretsSelectedSecretId,

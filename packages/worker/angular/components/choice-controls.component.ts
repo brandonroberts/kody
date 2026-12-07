@@ -156,11 +156,13 @@ export class KodyRadioComponent {
 			[id]="id() ?? null"
 			[attr.role]="role()"
 			[attr.aria-checked]="ariaChecked()"
+			[attr.aria-busy]="ariaBusy() ? 'true' : null"
 			[disabled]="disabled()"
 			[attr.aria-label]="ariaLabel() ?? null"
 			[attr.aria-labelledby]="ariaLabelledBy() ?? null"
 			[attr.aria-describedby]="field.ariaDescribedBy()"
 			[attr.aria-invalid]="field.ariaInvalid()"
+			[attr.data-testid]="testId() ?? null"
 			(click)="toggle($event)"
 		></button>
 	`,
@@ -175,6 +177,8 @@ export class KodySwitchComponent {
 	readonly ariaInvalid = input<boolean | 'true' | 'false' | undefined>(
 		undefined,
 	)
+	readonly ariaBusy = input<boolean | undefined>(undefined)
+	readonly testId = input<string | undefined>(undefined)
 
 	readonly checkedChange = output<boolean>()
 

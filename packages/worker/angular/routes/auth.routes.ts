@@ -158,6 +158,24 @@ export const authRoutes: Routes = [
 		),
 	},
 	{
+		path: 'pending-verification',
+		data: { routeId: 'pendingVerification', sessionVerification: 'public' },
+		loadComponent: wrapLazyRouteImport(() =>
+			import('../pages/auth/pending-verification-page.component.ts').then(
+				(m) => m.PendingVerificationPageComponent,
+			),
+		),
+	},
+	{
+		path: 'join/:token',
+		data: { routeId: 'joinInvite', sessionVerification: 'public' },
+		loadComponent: wrapLazyRouteImport(() =>
+			import('../pages/auth/pending-verification-page.component.ts').then(
+				(m) => m.JoinInvitePageComponent,
+			),
+		),
+	},
+	{
 		path: 'onboarding',
 		data: { routeId: 'onboarding', step: 1, sessionVerification: 'public' },
 		loadComponent: wrapLazyRouteImport(() =>

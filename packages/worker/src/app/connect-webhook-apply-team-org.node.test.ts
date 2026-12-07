@@ -24,7 +24,7 @@ import { createD1FromSqlite } from '#worker/test-support/create-d1-from-sqlite.t
 import { testStableUserIdFromEmail } from '#worker/test-support/stable-user-id.ts'
 import { requireWebhookApplyDestinationGrantOrPending } from '#worker/webhooks/apply-destination-approval.ts'
 import { formatWebhookUrlHandle } from '#worker/webhooks/handle.ts'
-import { connectWebhookInput } from '../../start/connect-input.ts'
+import { connectWebhookInput } from '#universal/connect-input.ts'
 
 const now = '2026-11-07T00:00:00.000Z'
 const baseUrl = 'https://heykody.dev'

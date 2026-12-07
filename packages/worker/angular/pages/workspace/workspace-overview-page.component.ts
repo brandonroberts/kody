@@ -193,7 +193,6 @@ import {
 					<kody-page-section
 						label="Recent repositories"
 						[query]="reposSectionQuery()"
-						[loadWhenVisible]="true"
 						minBlockSize="14rem"
 						[placeholderTemplate]="sectionLoadingTpl"
 						[contentTemplate]="reposTpl"
@@ -203,7 +202,6 @@ import {
 					<kody-page-section
 						label="Recent runs"
 						[query]="recentRunsSectionQuery()"
-						[loadWhenVisible]="true"
 						minBlockSize="14rem"
 						[placeholderTemplate]="sectionLoadingTpl"
 						[contentTemplate]="recentRunsTpl"
@@ -213,7 +211,6 @@ import {
 					<kody-page-section
 						label="Upcoming jobs"
 						[query]="upcomingJobsSectionQuery()"
-						[loadWhenVisible]="true"
 						minBlockSize="14rem"
 						[placeholderTemplate]="sectionLoadingTpl"
 						[contentTemplate]="upcomingJobsTpl"
@@ -224,7 +221,6 @@ import {
 						<kody-page-section
 							label="Billing summary"
 							[query]="billingSectionQuery()"
-							[loadWhenVisible]="true"
 							minBlockSize="12rem"
 							[placeholderTemplate]="sectionLoadingTpl"
 							[contentTemplate]="billingTpl"
@@ -235,7 +231,6 @@ import {
 					<kody-page-section
 						label="Run locations"
 						[query]="runLocationsSectionQuery()"
-						[loadWhenVisible]="true"
 						minBlockSize="12rem"
 						[placeholderTemplate]="sectionLoadingTpl"
 						[contentTemplate]="runLocationsTpl"
@@ -245,7 +240,6 @@ import {
 					<kody-page-section
 						label="Skill metrics"
 						[query]="skillsSectionQuery()"
-						[loadWhenVisible]="true"
 						minBlockSize="12rem"
 						[placeholderTemplate]="sectionLoadingTpl"
 						[contentTemplate]="skillsTpl"

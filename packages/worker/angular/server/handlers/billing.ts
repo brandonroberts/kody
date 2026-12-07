@@ -5,15 +5,21 @@ import {
 } from '#app/handlers/account-credits.ts'
 import {
 	attachWebsiteReferral,
+	completeOrgBillingCheckout,
 	loadOrgBillingPageData,
 	openWebsiteBillingPortal,
 	resolveOrgBillingAccess,
 	startWebsiteCheckout,
 	submitWebsiteCancellationFeedback,
 } from '#app/handlers/org-billing.ts'
-import { loadOrgUsagePageResult } from '#app/handlers/org-usage.ts'
+import {
+	completeOrgCreditTopUp,
+	loadOrgUsageLimits,
+	loadOrgUsagePageResult,
+} from '#app/handlers/org-usage.ts'
 import {
 	cancelWebsitePlanTransfer,
+	loadPlanTransferPageData,
 	retryWebsitePlanTransfer,
 	startWebsitePlanTransfer,
 } from '#app/handlers/plan-transfer.ts'
@@ -75,29 +81,220 @@ export const loadBillingPage = defineServerFn({
 			returnTo: pathname + search,
 		})
 		const access = await resolveOrgBillingAccess({
+			orgSlug: data.orgSlug,
+			request,
 			env: bindings,
 			user,
-			orgSlug: data.orgSlug,
+			permission: 'billing:read',
 		})
 		if (!access.ok) {
 			if (access.status === 404) notFound()
 			throw new PermissionDeniedError(access.error)
 		}
-		const promoNotice = data.code
-			? await applyPromoCodeFromLink({
-					env: bindings,
-					orgId: access.org.id,
-					code: data.code,
-				})
-			: null
-		const payload = await loadOrgBillingPageData({
+		const loaded = await loadOrgBillingPageData({
 			env: bindings,
-			request,
 			user,
 			org: access.org,
-			billingStatus: data.billing,
-			billingError: data.error,
-			promoNotice,
+			errorCode: data.error,
+			noticeCode: data.billing,
+		})
+		if (!loaded) notFound()
+		const payload = data.code
+			? await applyPromoCodeFromLink({
+					env: bindings,
+					userId: user.mcpUser.userId,
+					orgId: access.org.id,
+					billing: loaded,
+					code: data.code,
+					now: new Date(),
+				})
+			: loaded
+		return {
+			payload,
+			head: loadDocumentHead(ctx, 'orgBilling', pathname, undefined, search),
+		}
+	},
+})
+
+export const loadBillingReferrals = defineServerFn({
+	id: 'billing/loadBillingReferrals',
+	method: 'GET',
+	input: z.object({
+		orgSlug: orgSlugSchema,
+	}),
+	handler: async (data, ctx) => {
+		const pathname = orgBillingPath(data.orgSlug)
+		const { bindings, request, user } = await loadScopedCollection(ctx, {
+			orgSlug: data.orgSlug,
+			section: 'billing',
+			returnTo: pathname,
+		})
+		const access = await resolveOrgBillingAccess({
+			orgSlug: data.orgSlug,
+			request,
+			env: bindings,
+			user,
+			permission: 'billing:read',
+		})
+		if (!access.ok) {
+			if (access.status === 404) notFound()
+			throw new PermissionDeniedError(access.error)
+		}
+		const { loadAccountBillingReferrals } =
+			await import('#app/account-billing-data.ts')
+		return loadAccountBillingReferrals({
+			env: bindings,
+			userId: user.userId,
+			username: user.username,
+			stableUserId: user.mcpUser.userId,
+			org: access.org,
+		})
+	},
+})
+
+export const loadBillingCheckout = defineServerFn({
+	id: 'billing/loadBillingCheckout',
+	method: 'GET',
+	input: z.object({
+		orgSlug: orgSlugSchema,
+		plan: z.string().nullable().default(null),
+		interval: z.string().nullable().default(null),
+		promoCode: z.string().nullable().default(null),
+	}),
+	handler: async (data, ctx) => {
+		const pathname = `${orgBillingPath(data.orgSlug)}/checkout`
+		const params = new URLSearchParams()
+		if (data.plan !== null) params.set('plan', data.plan)
+		if (data.interval !== null) params.set('interval', data.interval)
+		if (data.promoCode !== null) params.set('promoCode', data.promoCode)
+		const search = params.size ? `?${params}` : ''
+		const { bindings, request, user } = await loadScopedCollection(ctx, {
+			orgSlug: data.orgSlug,
+			section: 'billing',
+			returnTo: pathname + search,
+		})
+		const decision = await evaluateCheckoutLinkForSession({
+			env: bindings,
+			person: user.mcpUser,
+			org: data.orgSlug,
+			plan: data.plan,
+			interval: data.interval,
+			promoCode: data.promoCode,
+			baseUrl: request.url,
+			now: new Date(),
+		})
+		const payload = decision.ok
+			? {
+					ok: true as const,
+					org: {
+						slug: decision.org.slug,
+						displayName: decision.org.displayName,
+					},
+					interval: decision.interval,
+					codeNote: decision.codeNote,
+					...(decision.giftTrialCheckout
+						? { giftTrialCheckout: decision.giftTrialCheckout }
+						: {}),
+					offer: decision.offer,
+				}
+			: {
+					ok: false as const,
+					orgSlug: data.orgSlug,
+					reason: decision.reason,
+				}
+		return {
+			payload,
+			head: loadDocumentHead(ctx, 'orgBilling', pathname, undefined, search),
+		}
+	},
+})
+
+export const completeBillingCheckout = defineServerFn({
+	id: 'billing/completeBillingCheckout',
+	method: 'GET',
+	input: z.object({
+		orgSlug: orgSlugSchema,
+		sessionId: z.string().nullable().default(null),
+	}),
+	handler: async (data, ctx) => {
+		const pathname = `${orgBillingPath(data.orgSlug)}/success`
+		const params = new URLSearchParams()
+		if (data.sessionId) params.set('session_id', data.sessionId)
+		const search = params.size ? `?${params}` : ''
+		const { bindings, request, user } = await loadScopedCollection(ctx, {
+			orgSlug: data.orgSlug,
+			section: 'billing',
+			returnTo: pathname + search,
+		})
+		const result = await completeOrgBillingCheckout({
+			request,
+			env: bindings,
+			user,
+			orgSlug: data.orgSlug,
+			sessionId: data.sessionId,
+		})
+		if (result instanceof Response) {
+			const location =
+				result.headers.get('Location') ?? orgBillingPath(data.orgSlug)
+			const parsed = new URL(location, request.url)
+			redirect({
+				href: parsed.pathname + parsed.search + parsed.hash,
+				status: result.status || 302,
+			})
+		}
+		if (!result.ok) {
+			if (result.status === 404) notFound()
+			throw new PermissionDeniedError(result.error)
+		}
+		return {
+			payload: result,
+			head: loadDocumentHead(ctx, 'orgBilling', pathname, undefined, search),
+		}
+	},
+})
+
+export const loadBillingMovePlan = defineServerFn({
+	id: 'billing/loadBillingMovePlan',
+	method: 'GET',
+	input: z.object({
+		orgSlug: orgSlugSchema,
+		to: z.string().nullable().default(null),
+		interval: z.string().nullable().default(null),
+		billing: z.string().nullable().default(null),
+		transferId: z.string().nullable().default(null),
+	}),
+	handler: async (data, ctx) => {
+		const pathname = `${orgBillingPath(data.orgSlug)}/move-plan`
+		const params = new URLSearchParams()
+		if (data.to) params.set('to', data.to)
+		if (data.interval) params.set('interval', data.interval)
+		if (data.billing) params.set('billing', data.billing)
+		if (data.transferId) params.set('transferId', data.transferId)
+		const search = params.size ? `?${params}` : ''
+		const { bindings, request, user } = await loadScopedCollection(ctx, {
+			orgSlug: data.orgSlug,
+			section: 'billing',
+			returnTo: pathname + search,
+		})
+		const access = await resolveOrgBillingAccess({
+			orgSlug: data.orgSlug,
+			request,
+			env: bindings,
+			user,
+			permission: 'billing:write',
+		})
+		if (!access.ok) {
+			if (access.status === 404) notFound()
+			throw new PermissionDeniedError(access.error)
+		}
+		const payload = await loadPlanTransferPageData({
+			env: bindings,
+			user,
+			org: access.org,
+			targetSlug: data.to,
+			interval: data.interval,
+			noticeCode: data.billing,
+			transferId: data.transferId,
 		})
 		return {
 			payload,
@@ -120,38 +317,67 @@ export const loadUsagePage = defineServerFn({
 		const pathname = data.orgSlug
 			? orgUsagePath(data.orgSlug)
 			: '/account/usage'
-		const { bindings, request, user } = data.orgSlug
-			? await loadScopedCollection(ctx, {
-					orgSlug: data.orgSlug,
-					section: 'usage',
-					returnTo: pathname,
-				})
-			: await loadPersonalCollection(ctx, pathname)
+		if (!data.orgSlug) {
+			const { bindings, user } = await loadPersonalCollection(ctx, pathname)
+			const { personalUsageSlug } =
+				await import('#app/handlers/account-usage.ts')
+			redirect({
+				href: orgUsagePath(await personalUsageSlug(bindings, user)),
+				status: 302,
+			})
+		}
+		const { bindings, user } = await loadScopedCollection(ctx, {
+			orgSlug: data.orgSlug,
+			section: 'usage',
+			returnTo: pathname,
+		})
+		if (data.topup === 'success' && data.sessionId?.trim()) {
+			const completed = await completeOrgCreditTopUp({
+				env: bindings,
+				user,
+				orgSlug: data.orgSlug,
+				sessionId: data.sessionId,
+			})
+			if (completed.kind === 'redirect') {
+				redirect({ href: completed.href, status: 302 })
+			}
+			if (completed.status === 404) notFound()
+			throw new PermissionDeniedError(completed.error)
+		}
 		const result = await loadOrgUsagePageResult({
 			env: bindings,
-			request,
 			user,
 			orgSlug: data.orgSlug,
-			creditsStatus: data.credits,
-			errorCode: data.error,
-			topupStatus: data.topup,
+			credits: data.credits,
+			error: data.error,
+			topup: data.topup,
 			sessionId: data.sessionId,
 		})
-		if ('redirectTo' in result && result.redirectTo) {
-			redirect({ href: result.redirectTo, status: 302 })
-		}
-		if ('status' in result && result.status === 404) notFound()
-		if ('status' in result && result.status === 403) {
-			throw new PermissionDeniedError(
-				'error' in result && typeof result.error === 'string'
-					? result.error
-					: 'Billing access denied.',
-			)
+		if (result.kind === 'denied') {
+			if (result.status === 404) notFound()
+			throw new PermissionDeniedError(result.error)
 		}
 		return {
-			payload: result,
+			payload: result.payload,
 			head: loadDocumentHead(ctx, 'orgUsage', pathname),
 		}
+	},
+})
+
+export const loadUsageLimits = defineServerFn({
+	id: 'billing/loadUsageLimits',
+	method: 'GET',
+	input: z.object({ orgSlug: orgSlugSchema }),
+	handler: async (data, ctx) => {
+		const { bindings, user } = await loadScopedCollection(ctx, {
+			orgSlug: data.orgSlug,
+			section: 'usage',
+			returnTo: orgUsagePath(data.orgSlug),
+		})
+		const result = await loadOrgUsageLimits({ ...data, env: bindings, user })
+		if (result.ok) return result.limits
+		if (result.status === 404) notFound()
+		throw new PermissionDeniedError(result.error)
 	},
 })
 
@@ -351,7 +577,10 @@ export const startPlanTransfer = defineServerFn({
 	method: 'POST',
 	input: z.object({
 		sourceOrgSlug: orgSlugSchema,
-		targetOrgSlug: orgSlugSchema,
+		targetOrgSlug: orgSlugSchema.optional(),
+		targetSlug: orgSlugSchema.optional(),
+		interval: z.enum(['month', 'year']).optional(),
+		transferId: z.string().min(1).optional(),
 	}),
 	handler: async (data, ctx) =>
 		withWebsiteMutation(
@@ -359,7 +588,15 @@ export const startPlanTransfer = defineServerFn({
 			{ scope: { orgSlug: data.sourceOrgSlug } },
 			async (context) =>
 				requireOperationResult(
-					await startWebsitePlanTransfer({ ...context, body: data }),
+					await startWebsitePlanTransfer({
+						...context,
+						orgSlug: data.sourceOrgSlug,
+						body: {
+							targetSlug: data.targetSlug ?? data.targetOrgSlug,
+							interval: data.interval,
+							transferId: data.transferId ?? crypto.randomUUID(),
+						},
+					}),
 				),
 		),
 })
@@ -374,7 +611,11 @@ export const retryPlanTransfer = defineServerFn({
 			{ scope: { orgSlug: data.orgSlug } },
 			async (context) =>
 				requireOperationResult(
-					await retryWebsitePlanTransfer({ ...context, ...data }),
+					await retryWebsitePlanTransfer({
+						...context,
+						orgSlug: data.orgSlug,
+						body: data,
+					}),
 				),
 		),
 })
@@ -389,7 +630,11 @@ export const cancelPlanTransfer = defineServerFn({
 			{ scope: { orgSlug: data.orgSlug } },
 			async (context) =>
 				requireOperationResult(
-					await cancelWebsitePlanTransfer({ ...context, ...data }),
+					await cancelWebsitePlanTransfer({
+						...context,
+						orgSlug: data.orgSlug,
+						body: data,
+					}),
 				),
 		),
 })

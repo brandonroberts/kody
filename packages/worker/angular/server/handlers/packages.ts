@@ -5,13 +5,15 @@ import {
 } from '#app/account-package-publish-lock.ts'
 import { setAuthSessionSecret } from '#app/auth-session.ts'
 import { getEnv } from '#app/env.ts'
-import { loadCommunityPackageFilesData } from '#app/package-files-data.ts'
+import {
+	loadAccessiblePackageFilesData,
+	loadCommunityPackageFilesData,
+} from '#app/package-files-data.ts'
 import { createMcpCallerContext } from '#mcp/context.ts'
 import {
 	listCatalogSkills,
 	loadCallerSkillsCatalog,
 } from '#mcp/skills/skills-catalog.ts'
-import { routes } from '#universal/routes.ts'
 import { defineServerFn } from '../rpc.ts'
 import {
 	loadDocumentHead,
@@ -25,21 +27,40 @@ const orgSlugSchema = z.string().regex(/^[a-zA-Z0-9_-]+$/)
 export const loadPackageFiles = defineServerFn({
 	id: 'packages/loadPackageFiles',
 	method: 'GET',
-	input: z.object({
-		listingId: z.string().min(1),
-		selectedPath: z.string().default(''),
-		ref: z.string().optional(),
-	}),
+	input: z.union([
+		z.object({
+			listingId: z.string().min(1),
+			selectedPath: z.string().default(''),
+			ref: z.string().optional(),
+		}),
+		z.object({
+			username: z.string().min(1),
+			kodyId: z.string().min(1),
+			filePath: z.string().optional(),
+			selectedPath: z.string().optional(),
+			ref: z.string().optional(),
+		}),
+	]),
 	handler: async (data, ctx) => {
 		const bindings = getEnv(ctx.env)
 		setAuthSessionSecret(bindings.COOKIE_SECRET)
-		const result = await loadCommunityPackageFilesData({
-			env: bindings,
-			request: ctx.request,
-			listingId: data.listingId,
-			selectedPath: data.selectedPath,
-			ref: data.ref,
-		})
+		const result =
+			'listingId' in data
+				? await loadCommunityPackageFilesData({
+						env: bindings,
+						request: ctx.request,
+						listingId: data.listingId,
+						selectedPath: data.selectedPath,
+						ref: data.ref,
+					})
+				: await loadAccessiblePackageFilesData({
+						env: bindings,
+						request: ctx.request,
+						username: data.username,
+						kodyId: data.kodyId,
+						selectedPath: data.selectedPath ?? data.filePath ?? '',
+						ref: data.ref,
+					})
 		if (!result) notFound()
 		return result
 	},
@@ -73,11 +94,12 @@ export const setPackageVisibility = defineServerFn({
 	input: z.object({
 		packageId: z.string().trim().min(1),
 		visibility: z.enum(['private', 'public']),
+		confirmName: z.string().default(''),
 	}),
 	handler: async (data, ctx) =>
 		withWebsiteMutation(ctx, {}, async (context) => {
 			const { setAccountPackageVisibility } =
-				await import('#app/handlers/account-packages.ts')
+				await import('#app/account-package-visibility.ts')
 			const result = await setAccountPackageVisibility({
 				...context,
 				...data,
@@ -89,11 +111,14 @@ export const setPackageVisibility = defineServerFn({
 export const deletePackage = defineServerFn({
 	id: 'packages/deletePackage',
 	method: 'POST',
-	input: z.object({ packageId: z.string().trim().min(1) }),
+	input: z.object({
+		packageId: z.string().trim().min(1),
+		confirmName: z.string().default(''),
+	}),
 	handler: async (data, ctx) =>
 		withWebsiteMutation(ctx, {}, async (context) => {
 			const { deleteAccountPackage } =
-				await import('#app/handlers/account-packages.ts')
+				await import('#app/account-package-delete.ts')
 			const result = await deleteAccountPackage({ ...context, ...data })
 			return result.data
 		}),
@@ -104,7 +129,7 @@ export const loadSkillsPage = defineServerFn({
 	method: 'GET',
 	input: z.object({ orgSlug: orgSlugSchema }),
 	handler: async (data, ctx) => {
-		const pathname = routes.orgSkills.href({ orgSlug: data.orgSlug })
+		const pathname = `/@${data.orgSlug}/-/skills`
 		const { bindings, request, user } = await loadScopedCollection(ctx, {
 			orgSlug: data.orgSlug,
 			section: 'skills',
@@ -140,7 +165,7 @@ export const loadSkillsPage = defineServerFn({
 		)
 		return {
 			skills,
-			head: loadDocumentHead(ctx, 'orgSkills', pathname),
+			head: loadDocumentHead(ctx, 'orgPackages', pathname),
 		}
 	},
 })

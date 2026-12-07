@@ -1,7 +1,8 @@
 import { ownerIdFromStored } from '@kody-internal/shared/owner-person-ids.ts'
 import { expect, test, vi } from 'vitest'
 import { loadProfileData } from '#app/profile-data.ts'
-import { loadProfile } from '../../../start/server/public-data.ts'
+import { loadProfile } from '../../../angular/server/handlers/profiles.ts'
+import { invokeServerFnDirect } from '../../../angular/server/rpc.ts'
 import {
 	toProfileShellLoaderData,
 	toProfileListLoaderData,
@@ -70,38 +71,11 @@ vi.mock('#worker/community/profile-service.ts', () => ({
 		mockModule.listProfileRepositories(...args),
 }))
 
-const native = vi.hoisted(() => ({
+const native = {
 	env: {} as Env,
 	request: new Request('https://example.com/login'),
 	setResponseHeader: vi.fn(),
-}))
-vi.mock('@tanstack/react-start', () => ({
-	createServerOnlyFn: <T>(fn: T) => fn,
-	createServerFn: () => {
-		let validate = (data: unknown) => data
-		const builder = {
-			validator: (fn: typeof validate | { parse(data: unknown): unknown }) => {
-				validate = typeof fn === 'function' ? fn : (data) => fn.parse(data)
-				return builder
-			},
-			handler:
-				(fn: (input: { data: unknown }) => unknown) =>
-				(input: { data: unknown }) =>
-					fn({ data: validate(input.data) }),
-		}
-		return builder
-	},
-}))
-vi.mock('cloudflare:workers', async (importOriginal) => ({
-	...(await importOriginal<Record<string, unknown>>()),
-	get env() {
-		return native.env
-	},
-}))
-vi.mock('@tanstack/react-start/server', () => ({
-	getRequest: () => native.request,
-	setResponseHeader: native.setResponseHeader,
-}))
+}
 vi.mock('#app/env.ts', () => ({ getEnv: () => native.env }))
 
 vi.mock('#app/session-info.ts', () => ({
@@ -115,7 +89,22 @@ async function nativeProfile(username: string) {
 		COOKIE_SECRET: 'test-cookie-secret-0123456789abcdef0123456789',
 	} as Env
 	native.request = new Request(`https://example.com/@${username}`)
-	return loadProfile({ data: { username, query: '' } })
+	const responseHeaders = new Headers()
+	const origSet = responseHeaders.set.bind(responseHeaders)
+	const origAppend = responseHeaders.append.bind(responseHeaders)
+	responseHeaders.set = (name, value) => {
+		native.setResponseHeader(name, value)
+		origSet(name, value)
+	}
+	responseHeaders.append = (name, value) => {
+		native.setResponseHeader(name, value)
+		origAppend(name, value)
+	}
+	return invokeServerFnDirect(
+		loadProfile,
+		{ username, query: '' },
+		{ request: native.request, env: native.env, responseHeaders },
+	)
 }
 
 const publicProfile = {
@@ -333,7 +322,7 @@ test('profile page shell embeds the person and the unfiltered package list, or 4
 	mockModule.getCommunityProfileByUsername.mockResolvedValue(null)
 	mockModule.listOrganizationsForPerson.mockResolvedValue([])
 	await expect(nativeProfile('missing')).rejects.toMatchObject({
-		isNotFound: true,
+		status: 404,
 	})
 })
 
@@ -361,7 +350,7 @@ test('an organization handle is a home for everyone its switcher lists and a 404
 		orgHome: { slug: 'globex', role: null },
 	})
 	await expect(nativeProfile('zeta')).rejects.toMatchObject({
-		isNotFound: true,
+		status: 404,
 	})
 })
 
@@ -389,7 +378,7 @@ test('organization homes and public profiles never remember an org in a cookie',
 	)
 	native.setResponseHeader.mockClear()
 	await expect(nativeProfile('zeta')).rejects.toMatchObject({
-		isNotFound: true,
+		status: 404,
 	})
 	expect(native.setResponseHeader).not.toHaveBeenCalledWith(
 		'Set-Cookie',
@@ -542,7 +531,7 @@ test('a private team org 404s exactly like an unknown handle for visitors and no
 	const missingError = await nativeProfile('nobody-here').catch(
 		(error: unknown) => error,
 	)
-	expect(privateError).toMatchObject({ isNotFound: true })
+	expect(privateError).toMatchObject({ status: 404 })
 	expect(Object.keys(privateError as object).sort()).toEqual(
 		Object.keys(missingError as object).sort(),
 	)
@@ -555,7 +544,7 @@ test('a private team org 404s exactly like an unknown handle for visitors and no
 		{ slug: 'globex', displayName: 'Globex', role: 'member', personal: false },
 	])
 	await expect(nativeProfile('acme-team')).rejects.toMatchObject({
-		isNotFound: true,
+		status: 404,
 	})
 })
 

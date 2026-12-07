@@ -46,55 +46,49 @@ vi.mock('#app/page-auth.ts', () => ({
 		(await mocks.readAuthenticatedAppUser()) ??
 		Response.redirect('https://kody.test/login', 302),
 }))
-const native = vi.hoisted(() => ({
+const native = {
 	env: {} as Env,
 	request: new Request('https://example.com/login'),
 	setResponseHeader: vi.fn(),
-}))
-vi.mock('@tanstack/react-start', () => ({
-	createServerOnlyFn: <T>(fn: T) => fn,
-	createServerFn: () => {
-		let validate:
-			| ((data: unknown) => unknown)
-			| { parse(data: unknown): unknown } = (data) => data
-		const builder = {
-			validator: (fn: typeof validate) => {
-				validate = fn
-				return builder
-			},
-			handler:
-				(fn: (input: { data: unknown }) => unknown) =>
-				(input: { data: unknown }) =>
-					fn({
-						data:
-							typeof validate === 'function'
-								? validate(input.data)
-								: validate.parse(input.data),
-					}),
-		}
-		return builder
-	},
-}))
-vi.mock('cloudflare:workers', async (importOriginal) => ({
-	...(await importOriginal<Record<string, unknown>>()),
-	get env() {
-		return native.env
-	},
-}))
-vi.mock('@tanstack/react-start/server', () => ({
-	getRequest: () => native.request,
-	setResponseHeader: native.setResponseHeader,
-}))
+}
 vi.mock('#app/env.ts', () => ({ getEnv: () => native.env }))
 
-const {
-	loadOrgOverview,
-	loadOrgOverviewBilling,
-	loadOrgOverviewRepositories,
-	loadOrgOverviewRunLocations,
-	loadOrgOverviewSkills,
-	loadOrgOverviewUpcomingJobs,
-} = await import('../../../start/server/org-management.ts')
+const { invokeServerFnDirect } = await import('../../../angular/server/rpc.ts')
+const orgMgmt =
+	await import('../../../angular/server/handlers/org-management.ts')
+
+function trackedHeaders() {
+	const headers = new Headers()
+	const origSet = headers.set.bind(headers)
+	const origAppend = headers.append.bind(headers)
+	headers.set = (name, value) => {
+		native.setResponseHeader(name, value)
+		origSet(name, value)
+	}
+	headers.append = (name, value) => {
+		native.setResponseHeader(name, value)
+		origAppend(name, value)
+	}
+	return headers
+}
+
+const wrap =
+	<TInput, TOutput>(
+		fn: Parameters<typeof invokeServerFnDirect<TInput, TOutput>>[0],
+	) =>
+	(input: { data: TInput }) =>
+		invokeServerFnDirect(fn, input.data, {
+			request: native.request,
+			env: native.env,
+			responseHeaders: trackedHeaders(),
+		})
+
+const loadOrgOverview = wrap(orgMgmt.loadOrgOverview)
+const loadOrgOverviewBilling = wrap(orgMgmt.loadOrgOverviewBilling)
+const loadOrgOverviewRepositories = wrap(orgMgmt.loadOrgOverviewRepositories)
+const loadOrgOverviewRunLocations = wrap(orgMgmt.loadOrgOverviewRunLocations)
+const loadOrgOverviewSkills = wrap(orgMgmt.loadOrgOverviewSkills)
+const loadOrgOverviewUpcomingJobs = wrap(orgMgmt.loadOrgOverviewUpcomingJobs)
 
 const adaId = 'person-ada'
 const bobId = 'person-bob'
@@ -164,7 +158,7 @@ beforeEach(() => {
 test('signed-out visitors go to login', async () => {
 	mocks.readAuthenticatedAppUser.mockResolvedValue(null)
 	await expect(getOverview(await createEnv(), 'ada')).rejects.toMatchObject({
-		options: { href: expect.stringContaining('/login') },
+		redirect: { href: expect.stringContaining('/login') },
 	})
 })
 
@@ -352,7 +346,7 @@ test('an org you do not belong to is a 404 for every overview read', async () =>
 		native.env = env
 		native.request = new Request('https://kody.test/@bob/-/overview')
 		await expect(read({ data: { slug: 'bob' } })).rejects.toMatchObject({
-			isNotFound: true,
+			status: 404,
 		})
 	}
 	expect(mocks.loadOrgRepositoriesData).not.toHaveBeenCalled()
@@ -376,12 +370,12 @@ test('grant-only collaborators cannot read the org dashboard', async () => {
 		.bind(adaId, bobId)
 		.run()
 	await expect(getOverview(env, 'acme')).rejects.toMatchObject({
-		isNotFound: true,
+		status: 404,
 	})
 	native.request = new Request('https://kody.test/@acme/-/overview')
 	await expect(
 		loadOrgOverviewBilling({ data: { slug: 'acme' } }),
-	).rejects.toMatchObject({ isNotFound: true })
+	).rejects.toMatchObject({ status: 404 })
 	expect(mocks.loadOrgRepositoriesData).not.toHaveBeenCalled()
 	expect(mocks.loadOrgOpenableAppsData).not.toHaveBeenCalled()
 	expect(mocks.loadOverviewRunHistory).not.toHaveBeenCalled()

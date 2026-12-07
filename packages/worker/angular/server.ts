@@ -25,6 +25,7 @@ import {
 	isD1UnavailableDocumentFailure,
 } from '#app/document-error-log.ts'
 import { getEnv } from '#app/env.ts'
+import { withVaryAccept } from '#app/markdown-negotiation.ts'
 import { secureNativeResponse } from '#app/native-response-envelope.ts'
 import { applyReferralCookie } from '#app/referral-cookie-middleware.ts'
 import { loadResolvedRequestAuth } from '#app/request-auth-cache.ts'
@@ -42,6 +43,7 @@ import {
 	dispatchHttpRoute,
 	resolveDocumentResponseHints,
 } from './http-routes/index.ts'
+import { isMarkdownNegotiablePath } from './http-routes/markdown-negotiation.ts'
 import {
 	bootstrapServerApp,
 	KODY_DOCUMENT_FAILURE,
@@ -53,12 +55,14 @@ import {
 	type DirectRpcInvoker,
 	PAGE_QUERY_SERVER_HOOKS,
 	setServerDirectRpcInvokerResolver,
+	setServerDocumentActorResolver,
 } from './core/index.ts'
 import {
 	dispatchRpcRequest,
 	DOCUMENT_ACTOR_META_NAME,
 	invokeServerFnDirect,
 	isRpcRequest,
+	RpcRedirectError,
 } from './server/rpc.ts'
 import { isolateMemo } from '#worker/isolate-memo.ts'
 import clientManifest from 'virtual:kody-angular-client-manifest'
@@ -74,16 +78,8 @@ setServerDirectRpcInvokerResolver(
 	() => directRpcInvokerStorage.getStore() ?? null,
 )
 
-declare module 'virtual:kody-angular-client-manifest' {
-	export type AngularClientManifest = {
-		readonly dev: boolean
-		readonly scripts: ReadonlyArray<string>
-		readonly styles: ReadonlyArray<string>
-		readonly preloads: ReadonlyArray<string>
-	}
-	const manifest: AngularClientManifest
-	export default manifest
-}
+const documentActorStorage = new AsyncLocalStorage<string | null>()
+setServerDocumentActorResolver(() => documentActorStorage.getStore() ?? null)
 
 function escapeHtmlAttr(value: string): string {
 	return value
@@ -141,6 +137,7 @@ function resolveAnonymousDocumentPolicy(
 	if (
 		pathname === '/' ||
 		pathname === '/pricing' ||
+		pathname === '/faq' ||
 		pathname === '/about' ||
 		pathname === '/privacy' ||
 		pathname === '/terms' ||
@@ -211,6 +208,7 @@ function buildDocumentShellHtml(input: {
 		'<html lang="en">',
 		'<head>',
 		'<meta charset="utf-8">',
+		'<base href="/">',
 		homeJsonLd,
 		'<meta name="viewport" content="width=device-width, initial-scale=1">',
 		`<meta property="csp-nonce" content="${escapeHtmlAttr(input.nonce)}">`,
@@ -291,9 +289,55 @@ export async function renderNativeDocument(
 
 	const nonce = crypto.randomUUID().replaceAll('-', '')
 
+	const url = new URL(request.url)
+	const cacheWaitUntil = {
+		waitUntil: (promise: Promise<unknown>) => {
+			if (ctx) {
+				ctx.waitUntil(promise)
+			} else {
+				void deferWork('anonymous-document-cache-write-failed', () => promise)
+			}
+		},
+	}
+
 	// 3. Explicit retained HTTP contracts (45+ endpoints, webhooks, assets, OAuth,
 	//    markdown negotiation, token-safe HEAD guards, redirects).
 	//    Permanent: external clients and saved links rely on these HTTP routes.
+	if (
+		!documentFailure &&
+		(url.pathname === '/llms.txt' || url.pathname === '/docs/llms.txt') &&
+		(request.method === 'GET' || request.method === 'HEAD')
+	) {
+		const cachedLlms = await serveAnonymousHtmlFromCache(
+			request,
+			bindings,
+			cacheWaitUntil,
+			async () => {
+				const llmsResponse = await withProtocolAccountWriteLease(
+					request,
+					bindings,
+					() => dispatchHttpRoute(request, bindings, ctx),
+				)
+				const response =
+					llmsResponse ?? new Response('Not found', { status: 404 })
+				const secured = secureNativeResponse(
+					request,
+					response,
+					bindings,
+					nonce,
+					documentFailure,
+					'marketing',
+				)
+				return applyReferralCookie(request, secured)
+			},
+			{
+				policy: 'marketing',
+				nonce,
+			},
+		)
+		return attachTimingHeaders(request, bindings, cachedLlms)
+	}
+
 	const httpResponse = await withProtocolAccountWriteLease(
 		request,
 		bindings,
@@ -316,7 +360,6 @@ export async function renderNativeDocument(
 	}
 
 	// 4. Angular v22 zoneless SSR document fallback.
-	const url = new URL(request.url)
 	const cachePolicy = documentFailure
 		? undefined
 		: resolveAnonymousDocumentPolicy(url.pathname)
@@ -324,15 +367,7 @@ export async function renderNativeDocument(
 	const ssrDocument = await serveAnonymousHtmlFromCache(
 		request,
 		bindings,
-		{
-			waitUntil: (promise) => {
-				if (ctx) {
-					ctx.waitUntil(promise)
-				} else {
-					void deferWork('anonymous-document-cache-write-failed', () => promise)
-				}
-			},
-		},
+		cacheWaitUntil,
 		async () => {
 			const hints = await resolveDocumentResponseHints(request, bindings)
 			setAuthSessionSecret(bindings.COOKIE_SECRET)
@@ -374,11 +409,21 @@ export async function renderNativeDocument(
 
 			const directInvoker: DirectRpcInvoker = async (id, input) => {
 				await ensureServerFnsRegistered()
-				return invokeServerFnDirect(id, input, {
-					request,
-					env: bindings,
-					responseHeaders: responseState.headers,
-				})
+				try {
+					return await invokeServerFnDirect(id, input, {
+						request,
+						env: bindings,
+						responseHeaders: responseState.headers,
+					})
+				} catch (error) {
+					if (error instanceof RpcRedirectError && !responseState.redirectTo) {
+						responseState.redirectTo = {
+							href: error.redirect.href,
+							status: error.redirect.status,
+						}
+					}
+					throw error
+				}
 			}
 
 			const requestProviders: Array<Provider> = [
@@ -404,15 +449,17 @@ export async function renderNativeDocument(
 			const renderedHtml = await recordServerTiming(
 				'ssr',
 				() =>
-					directRpcInvokerStorage.run(directInvoker, () =>
-						renderApplication(
-							(context) => bootstrapServerApp(context, requestProviders),
-							{
-								document: documentHtml,
-								url: request.url,
-								allowedHosts: [url.hostname],
-								platformProviders: [{ provide: CSP_NONCE, useValue: nonce }],
-							},
+					documentActorStorage.run(actorKey, () =>
+						directRpcInvokerStorage.run(directInvoker, () =>
+							renderApplication(
+								(context) => bootstrapServerApp(context, requestProviders),
+								{
+									document: documentHtml,
+									url: request.url,
+									allowedHosts: [url.hostname],
+									platformProviders: [{ provide: CSP_NONCE, useValue: nonce }],
+								},
+							),
 						),
 					),
 				request,
@@ -441,7 +488,7 @@ export async function renderNativeDocument(
 			const unavailable =
 				!denied &&
 				isD1UnavailableDocumentFailure(
-					responseState.errors.map((error) => ({ error })),
+					responseState.errors.map((error) => ({ status: 'error', error })),
 				)
 			const status = denied
 				? 403
@@ -460,6 +507,9 @@ export async function renderNativeDocument(
 				headers,
 			})
 			rawResponse = applyDocumentResponseHints(rawResponse, hints)
+			if (isMarkdownNegotiablePath(url.pathname)) {
+				rawResponse = withVaryAccept(rawResponse)
+			}
 
 			const secured = secureNativeResponse(
 				request,

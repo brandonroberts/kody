@@ -3,9 +3,10 @@ import {
 	Component,
 	computed,
 	inject,
+	PendingTasks,
 	signal,
 } from '@angular/core'
-import { ActivatedRoute } from '@angular/router'
+import { ActivatedRoute, type ParamMap } from '@angular/router'
 import {
 	oauthConsentState,
 	type OAuthAuthorizeDecision,
@@ -43,6 +44,17 @@ export type OAuthRouteMode =
 	| 'package-app-authorize'
 	| 'package-app-device'
 	| 'package-app-run-as-me'
+
+function searchFromQueryParamMap(map: ParamMap): string {
+	const params = new URLSearchParams()
+	for (const key of map.keys) {
+		for (const value of map.getAll(key)) {
+			params.append(key, value)
+		}
+	}
+	const qs = params.toString()
+	return qs ? `?${qs}` : ''
+}
 
 /**
  * OAuth authorization, callback, and package-app consent pages.
@@ -125,6 +137,31 @@ export type OAuthRouteMode =
 							<kody-loading-indicator
 								label="Loading authorization request..."
 							/>
+						} @else if (clientFailure(); as failure) {
+							<section
+								data-testid="oauth-authorize-client-failure"
+								[attr.data-failure-kind]="failure.kind"
+							>
+								<kody-stack gap="md">
+									<h1 id="oauth-heading" class="auth-title">
+										{{
+											failure.kind === 'missing_registration'
+												? 'This connection is not registered'
+												: "Kody couldn't load this app's details"
+										}}
+									</h1>
+									<p role="alert" class="muted">
+										{{
+											failure.kind === 'missing_registration'
+												? 'Kody has no registration for the app that sent you here. The app is reusing a saved sign-in that Kody no longer has, so trying again from this page will not help.'
+												: loadError() || 'Unable to load OAuth client details.'
+										}}
+									</p>
+								</kody-stack>
+							</section>
+							<kody-button href="/" variant="secondary" size="md">
+								Go home
+							</kody-button>
 						} @else if (loadError()) {
 							<h1 id="oauth-heading" class="auth-title">
 								Authorization unavailable
@@ -323,6 +360,7 @@ export class OAuthAuthorizePageComponent {
 	private readonly route = inject(ActivatedRoute)
 	private readonly head = inject(DocumentHeadService)
 	private readonly rpc = injectRpcCaller()
+	private readonly pendingTasks = inject(PendingTasks)
 
 	private readonly machine = injectUiActor<
 		OAuthConsentState,
@@ -338,6 +376,10 @@ export class OAuthAuthorizePageComponent {
 	protected readonly email = signal('')
 	protected readonly password = signal('')
 	protected readonly callbackError = signal<string | null>(null)
+
+	protected readonly clientFailure = computed(
+		() => this.payload()?.data?.clientFailure ?? null,
+	)
 
 	protected readonly busy = computed(() => {
 		const s = this.view().status
@@ -373,9 +415,10 @@ export class OAuthAuthorizePageComponent {
 			'authorize'
 		this.mode.set(mode)
 
-		if (typeof window !== 'undefined') {
-			this.search = window.location.search
-		}
+		this.search =
+			typeof window !== 'undefined' && window.location.search
+				? window.location.search
+				: searchFromQueryParamMap(this.route.snapshot.queryParamMap)
 
 		if (mode === 'callback') {
 			this.head.applyRouteHeadKey('oauthCallback', {
@@ -393,7 +436,7 @@ export class OAuthAuthorizePageComponent {
 			this.head.applyRouteHeadKey('packageAppOauthAuthorize', {
 				pathname: '/oauth/package-app/authorize',
 			})
-			void this.loadPackageAppConsent()
+			void this.pendingTasks.run(() => this.loadPackageAppConsent())
 			return
 		}
 
@@ -408,7 +451,7 @@ export class OAuthAuthorizePageComponent {
 		this.head.applyRouteHeadKey('oauthAuthorize', {
 			pathname: '/oauth/authorize',
 		})
-		void this.loadAuthorizeRequest()
+		void this.pendingTasks.run(() => this.loadAuthorizeRequest())
 	}
 
 	private async loadAuthorizeRequest(): Promise<void> {

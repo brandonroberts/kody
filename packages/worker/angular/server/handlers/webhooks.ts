@@ -63,13 +63,12 @@ export const loadPackageWebhooks = defineServerFn({
 		setAuthSessionSecret(bindings.COOKIE_SECRET)
 		ctx.responseHeaders.set('Cache-Control', 'no-store')
 		const result = await readPackageWebhooksData(ctx.request, data, bindings)
+		if (result.status === 401) {
+			redirect({ href: '/login', status: 302 })
+		}
 		if (result.status === 404) notFound()
-		if (result.status === 302 || result.status === 301) {
-			const location =
-				'location' in result && typeof result.location === 'string'
-					? result.location
-					: '/login'
-			redirect({ href: location, status: result.status })
+		if (result.status === 403) {
+			return { ok: false as const, error: result.error }
 		}
 		return result.data
 	},

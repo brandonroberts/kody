@@ -63,6 +63,7 @@ export class KodyDialogActionsComponent {}
 				tabindex="-1"
 				[attr.role]="role()"
 				aria-modal="true"
+				[attr.aria-busy]="ariaBusy() ? 'true' : null"
 				[attr.aria-label]="title() ? null : (ariaLabel() ?? null)"
 				[attr.aria-labelledby]="title() ? titleId : null"
 				[attr.aria-describedby]="description() ? descriptionId : null"
@@ -103,6 +104,7 @@ export class KodyDialogComponent {
 	readonly title = input<string | undefined>(undefined)
 	readonly description = input<string | undefined>(undefined)
 	readonly ariaLabel = input<string | undefined>(undefined)
+	readonly ariaBusy = input<boolean | undefined>(undefined)
 	readonly dialogClass = input<string>('')
 
 	readonly closed = output<void>()

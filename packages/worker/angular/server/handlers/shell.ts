@@ -179,26 +179,63 @@ export const searchCommands = defineServerFn({
 	handler: async (data, ctx) => {
 		const env = getEnv(ctx.env)
 		setAuthSessionSecret(env.COOKIE_SECRET)
-		const { loadResolvedRequestAuth: loadAuth } =
-			await import('#app/request-auth-cache.ts')
-		const { user } = await loadAuth(ctx.request, env)
-		if (!user || user.accountSuspended || user.accountDeleting) {
-			return { items: [] }
+		const { readAuthenticatedAppUser } =
+			await import('#app/authenticated-user.ts')
+		const user = await readAuthenticatedAppUser(ctx.request, env)
+		if (!user) {
+			return { items: [], credentials: [] }
 		}
-		const { loadAccountPackagesData } =
-			await import('#app/account-packages-data.ts')
-		const packages = await loadAccountPackagesData({
-			env,
-			user,
-			query: data.query,
-		})
+		const targetOrgSlug = data.orgSlug ?? user.request.org.slug ?? user.username
+		const [{ loadAccountPackagesData }, { loadAccountCredentialsData }] =
+			await Promise.all([
+				import('#app/account-packages-data.ts'),
+				import('#app/account-credentials-data.ts'),
+			])
+		const [packages, credentialsData] = await Promise.all([
+			loadAccountPackagesData({
+				env,
+				request: ctx.request,
+				user,
+			}),
+			loadAccountCredentialsData({
+				env,
+				user,
+				selectedId: null,
+				listPackageLabelsOnly: true,
+			}).catch(() => null),
+		])
+		const query = data.query.trim().toLowerCase()
+		const filtered = query
+			? packages.packages.filter(
+					(pkg) =>
+						pkg.name.toLowerCase().includes(query) ||
+						pkg.kodyId.toLowerCase().includes(query),
+				)
+			: packages.packages
+		const credentials = (credentialsData?.credentials ?? [])
+			.filter(
+				(cred) =>
+					!query ||
+					cred.name.toLowerCase().includes(query) ||
+					(cred.provider?.toLowerCase().includes(query) ?? false),
+			)
+			.slice(0, 20)
+			.map((cred) => ({
+				id: cred.id,
+				name: cred.name,
+				kind: cred.kind,
+				provider: cred.provider ?? null,
+				status: cred.status,
+				orgSlug: targetOrgSlug,
+			}))
 		return {
-			items: packages.packages.slice(0, 20).map((pkg) => ({
+			items: filtered.slice(0, 20).map((pkg) => ({
 				id: pkg.id,
 				name: pkg.name,
 				kodyId: pkg.kodyId,
-				ownerUsername: pkg.ownerUsername ?? user.username,
+				ownerUsername: user.username,
 			})),
+			credentials,
 		}
 	},
 })
@@ -210,7 +247,7 @@ export const loadNotFoundPage = defineServerFn({
 	handler: async (data, ctx) => {
 		return {
 			status: 404 as const,
-			head: loadDocumentHead(ctx, 'notFound', data?.pathname ?? '/404'),
+			head: loadDocumentHead(ctx, 'notFoundPage', data?.pathname ?? '/404'),
 		}
 	},
 })
@@ -222,7 +259,11 @@ export const loadInternalErrorPage = defineServerFn({
 	handler: async (data, ctx) => {
 		return {
 			status: 500 as const,
-			head: loadDocumentHead(ctx, 'internalError', data?.pathname ?? '/500'),
+			head: loadDocumentHead(
+				ctx,
+				'internalErrorPage',
+				data?.pathname ?? '/500',
+			),
 		}
 	},
 })

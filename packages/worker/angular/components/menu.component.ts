@@ -40,6 +40,7 @@ export type MenuItemTone = 'default' | 'danger'
 	host: {
 		'[class]': 'classes()',
 		'[attr.data-disabled]': 'disabled() ? "" : null',
+		'[attr.data-testid]': 'testId() ?? null',
 		'(click)': 'onActivate($event)',
 	},
 	template: `<ng-content />`,
@@ -49,6 +50,7 @@ export class KodyMenuItemComponent {
 	readonly tone = input<MenuItemTone>('default')
 	readonly disabled = input<boolean>(false)
 	readonly searchTerm = input<string>('')
+	readonly testId = input<string | undefined>(undefined)
 
 	readonly selected = output<void>()
 
@@ -207,6 +209,7 @@ export class KodyMenuGroupComponent {
 			[disabled]="disabled()"
 			[class]="triggerClasses()"
 			[attr.aria-label]="triggerAriaLabel() ?? null"
+			[attr.data-testid]="triggerTestId() ?? null"
 			data-button=""
 		>
 			<ng-content select="[kodyMenuTrigger]" />
@@ -254,6 +257,7 @@ export class KodyMenuComponent {
 	readonly ariaLabel = input.required<string>()
 	readonly triggerLabel = input<string | undefined>(undefined)
 	readonly triggerAriaLabel = input<string | undefined>(undefined)
+	readonly triggerTestId = input<string | undefined>(undefined)
 	readonly triggerVariant = input<ButtonVariant>('secondary')
 	readonly triggerSize = input<ButtonSize>('sm')
 	readonly triggerIconOnly = input<boolean>(false)

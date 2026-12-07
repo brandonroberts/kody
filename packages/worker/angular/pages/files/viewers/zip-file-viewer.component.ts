@@ -55,25 +55,28 @@ type ZipDisplayRow = {
 			border-radius: 0.5rem;
 			background: var(--color-surface);
 		}
-		.zip-list {
-			list-style: none;
-			margin: 0;
-			padding: 0;
+		.zip-table-wrap {
 			border: 1px solid var(--color-border);
 			border-radius: 0.75rem;
 			background: var(--color-surface);
 			overflow: hidden;
 		}
-		.zip-row {
-			display: flex;
-			align-items: center;
-			justify-content: space-between;
-			gap: var(--spacing-sm, 0.75rem);
-			padding: 0.5rem 0.875rem;
-			border-bottom: 1px solid var(--color-border-subtle);
+		.zip-table {
+			width: 100%;
+			border-collapse: collapse;
 			font-size: 0.875rem;
 		}
-		.zip-row:last-child {
+		.zip-table th,
+		.zip-table td {
+			padding: 0.5rem 0.875rem;
+			border-bottom: 1px solid var(--color-border-subtle);
+			text-align: left;
+		}
+		.zip-table th:last-child,
+		.zip-table td:last-child {
+			text-align: right;
+		}
+		.zip-table tbody tr:last-child td {
 			border-bottom: 0;
 		}
 		.zip-folder-btn {
@@ -110,73 +113,85 @@ type ZipDisplayRow = {
 		} @else if (loading()) {
 			<kody-loading-indicator label="Reading archive…" />
 		} @else {
-			<nav class="zip-nav" aria-label="Archive folders">
-				<kody-inline gap="xs" align="center">
+			<section aria-label="Archive contents">
+				<nav class="zip-nav" aria-label="Archive folders">
+					<kody-inline gap="xs" align="center">
+						<kody-button
+							size="xs"
+							variant="secondary"
+							[disabled]="!currentFolder()"
+							ariaLabel="Up one level"
+							(clicked)="goUp()"
+						>
+							<kody-icon name="chevron-up" size="14px" />
+						</kody-button>
+						<kody-button
+							size="xs"
+							[variant]="!currentFolder() ? 'primary' : 'ghost'"
+							(clicked)="currentFolder.set('')"
+							>Archive</kody-button
+						>
+						@for (part of folderParts(); track $index) {
+							<kody-icon name="chevron-right" size="12px" />
+							<kody-button
+								size="xs"
+								[variant]="
+									$index === folderParts().length - 1 ? 'primary' : 'ghost'
+								"
+								(clicked)="navigateToDepth($index)"
+								>{{ part }}</kody-button
+							>
+						}
+					</kody-inline>
 					<kody-button
 						size="xs"
 						variant="secondary"
-						[disabled]="!currentFolder()"
-						ariaLabel="Up one level"
-						(clicked)="goUp()"
+						[href]="downloadUrl()"
+						[reloadDocument]="true"
 					>
-						<kody-icon name="chevron-up" size="14px" />
+						Download ZIP
 					</kody-button>
-					<kody-button
-						size="xs"
-						[variant]="!currentFolder() ? 'primary' : 'ghost'"
-						(clicked)="currentFolder.set('')"
-					>
-						Archive
-					</kody-button>
-					@for (part of folderParts(); track $index) {
-						<kody-icon name="chevron-right" size="12px" />
-						<kody-button
-							size="xs"
-							[variant]="
-								$index === folderParts().length - 1 ? 'primary' : 'ghost'
-							"
-							(clicked)="navigateToDepth($index)"
-						>
-							{{ part }}
-						</kody-button>
-					}
-				</kody-inline>
-				<kody-button
-					size="xs"
-					variant="secondary"
-					[href]="downloadUrl()"
-					[reloadDocument]="true"
-				>
-					Download ZIP
-				</kody-button>
-			</nav>
+				</nav>
 
-			@if (rows().length === 0) {
-				<kody-alert tone="info">This archive folder is empty.</kody-alert>
-			} @else {
-				<ul class="zip-list" aria-label="Archive entries">
-					@for (row of rows(); track row.name) {
-						<li class="zip-row">
-							@if (row.folder) {
-								<button
-									type="button"
-									class="zip-folder-btn"
-									(click)="openFolder(row.name)"
-								>
-									<kody-icon name="folder" size="15px" />
-									{{ row.name }}
-								</button>
-							} @else {
-								<kody-inline gap="xs" align="center">
-									<kody-icon name="file" size="15px" />
-									<span>{{ row.name }}</span>
-								</kody-inline>
-							}
-							<span class="zip-size">{{ formatSize(row.bytes) }}</span>
-						</li>
-					}
-				</ul>
-			}
+				@if (rows().length === 0) {
+					<kody-alert tone="info">This archive folder is empty.</kody-alert>
+				} @else {
+					<div class="zip-table-wrap">
+						<table class="zip-table" aria-label="Archive entries">
+							<thead>
+								<tr>
+									<th scope="col">Name</th>
+									<th scope="col">Size</th>
+								</tr>
+							</thead>
+							<tbody>
+								@for (row of rows(); track row.name) {
+									<tr>
+										<td>
+											@if (row.folder) {
+												<button
+													type="button"
+													class="zip-folder-btn"
+													[attr.aria-label]="
+														'Open folder ' + folderDisplayName(row.name)
+													"
+													(click)="openFolder(row.name)"
+												>
+													<kody-icon name="folder" size="15px" />
+													<span>{{ folderDisplayName(row.name) }}</span>
+												</button>
+											} @else {
+												{{ row.name }}
+											}
+										</td>
+										<td class="zip-size">{{ formatSize(row.bytes) }}</td>
+									</tr>
+								}
+							</tbody>
+						</table>
+					</div>
+				}
+			</section>
 		}
 	`,
 })
@@ -194,6 +209,10 @@ export class ZipFileViewerComponent {
 	protected readonly folderParts = computed(() =>
 		this.currentFolder().split('/').filter(Boolean),
 	)
+
+	protected folderDisplayName(name: string): string {
+		return name.endsWith('/') ? name.slice(0, -1) : name
+	}
 
 	protected readonly rows = computed<Array<ZipDisplayRow>>(() => {
 		const prefix = this.currentFolder()

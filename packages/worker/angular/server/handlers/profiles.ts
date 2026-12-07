@@ -272,9 +272,11 @@ export const grantProfileAccess = defineServerFn({
 					user,
 					orgSlug: data.orgSlug,
 					profileId: data.profileId,
-					resourceType: data.resourceType,
-					resourceId: data.resourceId,
-					permissions: data.permissions,
+					grant: {
+						resourceType: data.resourceType,
+						resourceId: data.resourceId,
+						permissions: data.permissions,
+					},
 				}),
 		),
 })
@@ -284,7 +286,7 @@ export const revokeProfileGrant = defineServerFn({
 	method: 'POST',
 	input: z.object({
 		orgSlug: orgSlugSchema,
-		profileId: idSchema,
+		profileId: idSchema.optional(),
 		grantId: idSchema,
 	}),
 	handler: async (data, ctx) =>
@@ -297,7 +299,6 @@ export const revokeProfileGrant = defineServerFn({
 					request,
 					user,
 					orgSlug: data.orgSlug,
-					profileId: data.profileId,
 					grantId: data.grantId,
 				}),
 		),
@@ -310,7 +311,8 @@ export const createProfileToken = defineServerFn({
 		orgSlug: orgSlugSchema,
 		profileId: idSchema,
 		name: z.string().min(1).max(100),
-		expiresAt: isoTimeSchema.nullable(),
+		scopes: z.array(z.string().min(1).max(64)).default([]),
+		lifetime: z.enum(['short', 'long']).default('short'),
 	}),
 	handler: async (data, ctx) =>
 		withWebsiteMutation(
@@ -324,7 +326,8 @@ export const createProfileToken = defineServerFn({
 					orgSlug: data.orgSlug,
 					profileId: data.profileId,
 					name: data.name,
-					expiresAt: data.expiresAt,
+					scopes: data.scopes,
+					lifetime: data.lifetime,
 				}),
 		),
 })

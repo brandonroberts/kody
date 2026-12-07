@@ -1,21 +1,25 @@
+import { isPlatformBrowser } from '@angular/common'
 import {
-	afterNextRender,
+	ApplicationRef,
 	ChangeDetectionStrategy,
 	Component,
 	DOCUMENT,
 	inject,
+	PLATFORM_ID,
 } from '@angular/core'
 import { RouterOutlet } from '@angular/router'
 import {
 	KodyCommandMenuComponent,
 	KodyShortcutsDialogComponent,
 } from './commands/index.ts'
+import { KodyAppBrowserEffectsComponent } from './components/app-browser-effects.component.ts'
 
 @Component({
 	selector: 'app-root',
 	standalone: true,
 	imports: [
 		RouterOutlet,
+		KodyAppBrowserEffectsComponent,
 		KodyCommandMenuComponent,
 		KodyShortcutsDialogComponent,
 	],
@@ -23,11 +27,10 @@ import {
 	template: `
 		<div data-app-frame>
 			<a href="#main" class="kody-skip-link">Skip to content</a>
+			<kody-app-browser-effects />
 			<router-outlet />
-			@defer (on idle) {
-				<kody-command-menu />
-				<kody-shortcuts-dialog />
-			}
+			<kody-command-menu />
+			<kody-shortcuts-dialog />
 		</div>
 	`,
 	styles: `
@@ -64,12 +67,16 @@ import {
 })
 export class AppComponent {
 	private readonly doc = inject(DOCUMENT)
+	private readonly appRef = inject(ApplicationRef)
+	private readonly platformId = inject(PLATFORM_ID)
 
 	constructor() {
-		afterNextRender(() => {
-			if (this.doc.documentElement) {
-				this.doc.documentElement.dataset['hydrated'] = 'true'
-			}
-		})
+		if (isPlatformBrowser(this.platformId)) {
+			void this.appRef.whenStable().then(() => {
+				if (this.doc.documentElement) {
+					this.doc.documentElement.dataset['hydrated'] = 'true'
+				}
+			})
+		}
 	}
 }

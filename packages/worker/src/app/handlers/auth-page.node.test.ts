@@ -5,44 +5,13 @@ import {
 	setAuthSessionSecret,
 	type AuthSession,
 } from '#app/auth-session.ts'
-import { loadAuthPage } from '../../../start/server/auth-page.ts'
+import { loadAuthPage } from '../../../angular/server/handlers/auth.ts'
+import { invokeServerFnDirect } from '../../../angular/server/rpc.ts'
 import { executePreparedD1Batch } from '#worker/test-support/d1-prepared-batch.ts'
 
 const testCookieSecret = 'test-cookie-secret-0123456789abcdef0123456789'
 
-const native = vi.hoisted(() => ({
-	env: {} as Env,
-	request: new Request('https://example.com/login'),
-	setResponseHeader: vi.fn(),
-}))
-vi.mock('@tanstack/react-start', () => ({
-	createServerOnlyFn: <T>(fn: T) => fn,
-	createServerFn: () => {
-		let validate = (data: unknown) => data
-		const builder = {
-			validator: (fn: typeof validate) => {
-				validate = fn
-				return builder
-			},
-			handler:
-				(fn: (input: { data: unknown }) => unknown) =>
-				(input: { data: unknown }) =>
-					fn({ data: validate(input.data) }),
-		}
-		return builder
-	},
-}))
-vi.mock('cloudflare:workers', async (importOriginal) => ({
-	...(await importOriginal<Record<string, unknown>>()),
-	get env() {
-		return native.env
-	},
-}))
-vi.mock('@tanstack/react-start/server', () => ({
-	getRequest: () => native.request,
-	setResponseHeader: native.setResponseHeader,
-}))
-vi.mock('#app/env.ts', () => ({ getEnv: () => native.env }))
+vi.mock('#app/env.ts', () => ({ getEnv: (env: Env) => env }))
 
 function createAuthPageTestEnv(user?: {
 	id: number
@@ -104,14 +73,16 @@ test('auth page keeps stale and deleting sessions on the login form', async () =
 		rememberMe: false,
 	}
 	const staleCookie = await createAuthCookie(staleSession, false)
-	native.env = createAuthPageTestEnv()
-	native.request = new Request(
-		'https://example.com/login?redirectTo=%2Faccount',
-		{ headers: { Cookie: staleCookie } },
+	const staleResponse = await invokeServerFnDirect(
+		loadAuthPage,
+		{ redirectTo: '/account' },
+		{
+			request: new Request('https://example.com/login?redirectTo=%2Faccount', {
+				headers: { Cookie: staleCookie },
+			}),
+			env: createAuthPageTestEnv(),
+		},
 	)
-	const staleResponse = await loadAuthPage({
-		data: { redirectTo: '/account' },
-	})
 	expect(staleResponse).not.toHaveProperty('session')
 	expect(staleResponse.authConfig.ok).toBe(true)
 
@@ -121,31 +92,29 @@ test('auth page keeps stale and deleting sessions on the login form', async () =
 		rememberMe: false,
 	}
 	const deletingCookie = await createAuthCookie(deletingSession, false)
-	native.env = createAuthPageTestEnv({
-		id: 7,
-		email: 'deleting@example.com',
-		username: 'deleting-user',
-		stable_user_id: 'a'.repeat(64),
-		deleting_at: '2026-08-31 15:00:00',
-	})
-	native.setResponseHeader.mockClear()
-	native.request = new Request(
-		'https://example.com/login?redirectTo=%2Faccount',
-		{ headers: { Cookie: deletingCookie } },
+	const responseHeaders = new Headers()
+	const deletingResponse = await invokeServerFnDirect(
+		loadAuthPage,
+		{ redirectTo: '/account' },
+		{
+			request: new Request('https://example.com/login?redirectTo=%2Faccount', {
+				headers: { Cookie: deletingCookie },
+			}),
+			env: createAuthPageTestEnv({
+				id: 7,
+				email: 'deleting@example.com',
+				username: 'deleting-user',
+				stable_user_id: 'a'.repeat(64),
+				deleting_at: '2026-08-31 15:00:00',
+			}),
+			responseHeaders,
+		},
 	)
-	const deletingResponse = await loadAuthPage({
-		data: { redirectTo: '/account' },
-	})
 	expect(deletingResponse).not.toHaveProperty('session')
 	expect(deletingResponse.authConfig.ok).toBe(true)
-	expect(native.setResponseHeader).toHaveBeenCalledWith(
-		'Set-Cookie',
-		expect.stringContaining('kody_session='),
-	)
-	expect(native.setResponseHeader).toHaveBeenCalledWith(
-		'Set-Cookie',
-		expect.stringContaining('Max-Age=0'),
-	)
+	const setCookie = responseHeaders.get('Set-Cookie') ?? ''
+	expect(setCookie).toContain('kody_session=')
+	expect(setCookie).toContain('Max-Age=0')
 })
 
 test('auth page sends a live session back to the marked authorize URL once', async () => {
@@ -156,24 +125,32 @@ test('auth page sends a live session back to the marked authorize URL once', asy
 		rememberMe: false,
 	}
 	const liveCookie = await createAuthCookie(liveSession, false)
-	native.env = createAuthPageTestEnv({
-		id: 8,
-		email: 'live@example.com',
-		username: 'live-user',
-		stable_user_id: 'b'.repeat(64),
-		deleting_at: null,
-	})
 	const authorize =
 		'/oauth/package-app/authorize?client_id=kody%2Fnewsletter&login_attempt=1'
-	native.request = new Request(
-		`https://example.com/login?redirectTo=${encodeURIComponent(authorize)}`,
-		{ headers: { Cookie: liveCookie } },
-	)
-	const thrown = await loadAuthPage({ data: { redirectTo: authorize } }).then(
+	const thrown = await invokeServerFnDirect(
+		loadAuthPage,
+		{ redirectTo: authorize },
+		{
+			request: new Request(
+				`https://example.com/login?redirectTo=${encodeURIComponent(authorize)}`,
+				{ headers: { Cookie: liveCookie } },
+			),
+			env: createAuthPageTestEnv({
+				id: 8,
+				email: 'live@example.com',
+				username: 'live-user',
+				stable_user_id: 'b'.repeat(64),
+				deleting_at: null,
+			}),
+		},
+	).then(
 		() => null,
 		(error: unknown) => error,
 	)
 	expect(thrown).toMatchObject({
-		options: { href: authorize, statusCode: 302 },
+		redirect: {
+			href: authorize,
+			status: 302,
+		},
 	})
 })

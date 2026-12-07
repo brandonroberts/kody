@@ -122,6 +122,13 @@ import {
 									}}
 								</kody-badge>
 							</kody-inline>
+							<p class="muted">
+								{{
+									enabled()
+										? 'Two-factor authentication is enabled.'
+										: 'Two-factor authentication is disabled.'
+								}}
+							</p>
 
 							@if (recoveryCodes().length > 0) {
 								<kody-alert tone="info" role="status">

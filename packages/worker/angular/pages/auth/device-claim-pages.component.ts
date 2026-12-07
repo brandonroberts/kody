@@ -2,6 +2,7 @@ import {
 	ChangeDetectionStrategy,
 	Component,
 	inject,
+	PendingTasks,
 	signal,
 } from '@angular/core'
 import { ActivatedRoute } from '@angular/router'
@@ -69,6 +70,11 @@ export type DeviceClaimMode =
 			font-size: var(--font-size-xl, 1.5rem);
 			font-weight: 700;
 		}
+		.section-title {
+			margin: 0;
+			font-size: var(--font-size-lg, 1.125rem);
+			font-weight: 650;
+		}
 		.muted {
 			margin: 0;
 			color: var(--color-text-muted);
@@ -76,7 +82,7 @@ export type DeviceClaimMode =
 		}
 	`,
 	template: `
-		<div class="auth-shell">
+		<main id="main" tabindex="-1" class="auth-shell">
 			<kody-stack gap="lg">
 				<kody-site-link href="/">
 					<kody-mark [size]="32" title="Kody" />
@@ -96,6 +102,10 @@ export type DeviceClaimMode =
 							<p class="muted">
 								Confirm the code shown on your CLI, desktop app, or agent to
 								authorize it with your Kody account.
+							</p>
+							<p class="muted">
+								Only continue if you started this sign-in yourself on a device
+								you control.
 							</p>
 							@if (error()) {
 								<kody-alert tone="error" role="alert">{{ error() }}</kody-alert>
@@ -173,7 +183,7 @@ export type DeviceClaimMode =
 							}
 						} @else if (mode() === 'guest-claim') {
 							<h1 id="device-claim-heading" class="auth-title">
-								Claim guest session
+								Claim your guest account
 							</h1>
 							@if (error()) {
 								<kody-alert tone="error" role="alert">{{ error() }}</kody-alert>
@@ -207,13 +217,21 @@ export type DeviceClaimMode =
 								</kody-inline>
 							} @else {
 								<form method="post" [attr.action]="'/claim/' + claimCode()">
+									<input type="hidden" name="action" value="merge_signed_in" />
 									<kody-stack gap="md">
+										<h2 class="section-title">
+											Move it into {{ signedInUsername() || 'your account' }}
+										</h2>
 										<p class="muted">
-											Transfer guest session <code>{{ claimCode() }}</code> into
-											your signed-in account.
+											Packages, memories, jobs, and run history move into your
+											account. Name clashes get a new name. The agent connection
+											that created this guest keeps working and will act as
+											{{ signedInUsername() || 'your account' }} with access to
+											that account, including its packages, secrets, email and
+											jobs.
 										</p>
 										<kody-button type="submit" variant="primary" size="md">
-											Claim workspace
+											Move everything into this account
 										</kody-button>
 									</kody-stack>
 								</form>
@@ -246,17 +264,19 @@ export type DeviceClaimMode =
 					</kody-stack>
 				</section>
 			</kody-stack>
-		</div>
+		</main>
 	`,
 })
 export class DeviceClaimPageComponent {
 	private readonly route = inject(ActivatedRoute)
 	private readonly head = inject(DocumentHeadService)
 	private readonly rpc = injectRpcCaller()
+	private readonly pendingTasks = inject(PendingTasks)
 
 	protected readonly mode = signal<DeviceClaimMode>('device')
 	protected readonly loading = signal(true)
 	protected readonly loggedIn = signal(false)
+	protected readonly signedInUsername = signal<string | null>(null)
 	protected readonly userCode = signal('')
 	protected readonly attemptToken = signal('')
 	protected readonly claimCode = signal('')
@@ -273,11 +293,23 @@ export class DeviceClaimPageComponent {
 			'device'
 		this.mode.set(mode)
 
-		const search = typeof window !== 'undefined' ? window.location.search : ''
+		const searchParams = new URLSearchParams()
+		for (const key of this.route.snapshot.queryParamMap.keys) {
+			for (const value of this.route.snapshot.queryParamMap.getAll(key)) {
+				searchParams.append(key, value)
+			}
+		}
+		const routeSearch = searchParams.toString()
+		const search =
+			typeof window !== 'undefined' && window.location.search
+				? window.location.search
+				: routeSearch
+					? `?${routeSearch}`
+					: ''
 		const currentPath =
 			typeof window !== 'undefined'
 				? `${window.location.pathname}${window.location.search}`
-				: `/${mode}`
+				: `/${mode}${search}`
 		this.loginRedirectHref.set(
 			`/login?redirectTo=${encodeURIComponent(currentPath)}`,
 		)
@@ -298,24 +330,24 @@ export class DeviceClaimPageComponent {
 		if (mode === 'agent-claim') {
 			this.heading.set('Connect an agent')
 			this.head.applyRouteHeadKey('agentClaim', { pathname: '/agent/claim' })
-			void this.loadAgentClaim(search)
+			void this.pendingTasks.run(() => this.loadAgentClaim(search))
 			return
 		}
 
 		if (mode === 'guest-claim') {
 			const code = this.route.snapshot.paramMap.get('code') ?? ''
 			this.claimCode.set(code)
-			this.heading.set('Claim guest session')
+			this.heading.set('Claim your guest account')
 			this.head.applyHead({
-				title: 'Claim guest session | Kody',
+				title: 'Claim your Kody account | Kody',
 				robots: 'noindex, nofollow',
 			})
-			void this.loadGuestClaim(code, search)
+			void this.pendingTasks.run(() => this.loadGuestClaim(code, search))
 			return
 		}
 
 		this.head.applyRouteHeadKey('device', { pathname: '/device' })
-		void this.loadDevice(search)
+		void this.pendingTasks.run(() => this.loadDevice(search))
 	}
 
 	private async loadDevice(search: string): Promise<void> {
@@ -366,6 +398,7 @@ export class DeviceClaimPageComponent {
 				GuestClaimPageData
 			>('public/loadGuestClaimPage', 'GET', { code, search })
 			this.loggedIn.set(data.loggedIn)
+			this.signedInUsername.set(data.signedInAccount?.username ?? null)
 			this.guestClaimed.set(data.claimed)
 		} catch (err) {
 			this.error.set(

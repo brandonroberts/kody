@@ -88,8 +88,7 @@ export const cancelWorkflowRun = defineServerFn({
 				requireOperationResult(
 					await cancelAccountWorkflowRun({
 						...context,
-						workflowId: data.workflowId,
-						runId: data.runId,
+						id: data.workflowId,
 					}),
 				),
 		),

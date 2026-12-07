@@ -10,7 +10,7 @@ import {
 import { expect, test } from 'vitest'
 
 const workerRoot = fileURLToPath(new URL('../../', import.meta.url))
-const sourceRoots = ['src', 'start', 'universal', 'client']
+const sourceRoots = ['src', 'angular', 'universal', 'client']
 
 /**
  * Files that only list or describe permissions (registry, presets, token

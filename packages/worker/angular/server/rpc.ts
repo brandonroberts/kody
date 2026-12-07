@@ -409,13 +409,14 @@ export async function invokeServerFnDirect<TInput = void, TOutput = unknown>(
 	if (definition.method === 'GET' || definition.replicaReads) {
 		allowReplicaReads(ctx.request)
 	}
-	const validated = validateInput(definition, input)
-	return await definition.handler(validated, {
+	const fn = definition as RegisteredServerFn
+	const validated = validateInput(fn, input)
+	return (await fn.handler(validated, {
 		request: ctx.request,
 		env: ctx.env,
 		responseHeaders,
 		allowReplicaReads: () => allowReplicaReads(ctx.request),
-	})
+	})) as TOutput
 }
 
 /**

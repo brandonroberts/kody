@@ -26,37 +26,10 @@ vi.mock('#app/org-credits-data.ts', async (importOriginal) => ({
 	loadOrgCreditsData: (input: Record<string, unknown>) =>
 		mocks.loadOrgCreditsData(input),
 }))
-vi.mock('@tanstack/react-start', () => ({
-	getGlobalStartContext: () => ({ env: mocks.env }),
-	createServerFn: () => {
-		let validate = (v: unknown) => v
-		const builder = {
-			validator: (schema: { parse: (v: unknown) => unknown }) => {
-				validate = schema.parse.bind(schema)
-				return builder
-			},
-			handler:
-				(fn: (v: { data: unknown }) => unknown) => (input: { data: unknown }) =>
-					fn({ data: validate(input.data) }),
-		}
-		return builder
-	},
-}))
-vi.mock('@tanstack/react-start/server', () => ({
-	getRequest: () => mocks.request,
-	setResponseHeader: vi.fn(),
-}))
-vi.mock('cloudflare:workers', async (importOriginal) => ({
-	...(await importOriginal<Record<string, unknown>>()),
-	get env() {
-		return mocks.env
-	},
-}))
 vi.mock('#app/env.ts', () => ({ getEnv: () => mocks.env }))
-vi.mock('../../../start/server/document-head.ts', () => ({
-	loadDocumentHead: () => ({}),
-}))
-const { loadCreditsPage } = await import('../../../start/server/org-credits.ts')
+const { loadCreditsPage } =
+	await import('../../../angular/server/handlers/billing.ts')
+const { invokeServerFnDirect } = await import('../../../angular/server/rpc.ts')
 const { encodeCreditLedgerCursor } = await import('#app/org-credits-data.ts')
 const now = '2026-01-01T00:00:00.000Z'
 
@@ -162,9 +135,13 @@ function signInAs(person: Person | null) {
 	mocks.readAuthenticatedAppUser.mockImplementation(sign)
 }
 
-function call(orgSlug: string, cursor?: string) {
+function call(orgSlug: string, cursor?: string, search?: string) {
 	mocks.env = createEnv()
-	return loadCreditsPage({ data: { orgSlug, cursor } })
+	return invokeServerFnDirect(
+		loadCreditsPage,
+		{ orgSlug, cursor, search },
+		{ request: mocks.request, env: mocks.env },
+	)
 }
 
 beforeEach(async () => {
@@ -197,12 +174,12 @@ test('only owners and billing admins receive billing data; members receive their
 })
 test('outsiders and anonymous users cannot read credits', async () => {
 	signInAs('dan')
-	await expect(call('acme')).rejects.toMatchObject({ isNotFound: true })
+	await expect(call('acme')).rejects.toMatchObject({ status: 404 })
 	signInAs('bob')
-	await expect(call('ada')).rejects.toMatchObject({ isNotFound: true })
+	await expect(call('ada')).rejects.toMatchObject({ status: 404 })
 	signInAs(null)
 	await expect(call('acme')).rejects.toMatchObject({
-		options: { href: '/login?redirectTo=%2F%40acme%2F-%2Fcredits' },
+		redirect: { href: '/login?redirectTo=%2F%40acme%2F-%2Fcredits' },
 	})
 	expect(mocks.loadOrgCreditsData).not.toHaveBeenCalled()
 })
@@ -219,7 +196,7 @@ test('ledger cursor is decoded and malformed input redirects before reading data
 	)
 	mocks.loadOrgCreditsData.mockClear()
 	await expect(call('acme', 'nope')).rejects.toMatchObject({
-		options: { href: '/@acme/-/credits' },
+		redirect: { href: '/@acme/-/credits' },
 	})
 	expect(mocks.loadOrgCreditsData).not.toHaveBeenCalled()
 })
@@ -242,20 +219,13 @@ test('grant-only collaborators see their own budget without billing access', asy
 })
 
 test('cursor redirects preserve unrelated search and login retains the requested cursor', async () => {
-	mocks.env = createEnv()
-	await expect(
-		loadCreditsPage({
-			data: { orgSlug: 'acme', cursor: 'nope', search: '?cursor=nope&x=1' },
-		}),
-	).rejects.toMatchObject({ options: { href: '/@acme/-/credits?x=1' } })
+	await expect(call('acme', 'nope', '?cursor=nope&x=1')).rejects.toMatchObject({
+		redirect: { href: '/@acme/-/credits?x=1' },
+	})
 	expect(mocks.loadOrgCreditsData).not.toHaveBeenCalled()
 	signInAs(null)
-	await expect(
-		loadCreditsPage({
-			data: { orgSlug: 'acme', cursor: 'nope', search: '?cursor=nope&x=1' },
-		}),
-	).rejects.toMatchObject({
-		options: {
+	await expect(call('acme', 'nope', '?cursor=nope&x=1')).rejects.toMatchObject({
+		redirect: {
 			href:
 				'/login?redirectTo=' +
 				encodeURIComponent('/@acme/-/credits?cursor=nope&x=1'),

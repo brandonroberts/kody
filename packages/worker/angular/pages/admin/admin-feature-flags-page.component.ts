@@ -712,6 +712,15 @@ export class AdminFeatureFlagsPageComponent {
 	}))
 
 	constructor() {
+		if (
+			typeof document !== 'undefined' &&
+			document.documentElement?.dataset['hydrated'] === 'true'
+		) {
+			void this.queryClient.refetchQueries({
+				queryKey: ['page', this.scope().actorKey, 'loadAdminFeatureFlags'],
+			})
+		}
+
 		effect(() => {
 			const data = this.flagsQuery.data()
 			if (data && 'head' in data && data.head) {

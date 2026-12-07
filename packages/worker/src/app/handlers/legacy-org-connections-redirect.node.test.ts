@@ -1,4 +1,4 @@
-import { connectionsRedirect } from '../../../start/server/legacy-redirects.ts'
+import { dispatchLegacyRedirectRoute } from '../../../angular/http-routes/legacy-redirects.ts'
 import { expect, test } from 'vitest'
 import { resolveLegacyOrgConnectionsLocation } from './legacy-org-connections-redirect.ts'
 
@@ -18,9 +18,16 @@ test('legacy /-/connections redirects to /-/agents with the rest of the path and
 })
 
 test('legacy connections handler responds 301 with Location', async () => {
-	const response = await connectionsRedirect({
-		request: new Request('https://kody.test/@jane/-/connections/new?ref=email'),
+	const request = new Request(
+		'https://kody.test/@jane/-/connections/new?ref=email',
+	)
+	const response = await dispatchLegacyRedirectRoute({
+		request,
+		url: new URL(request.url),
+		env: {} as Env,
 	})
-	expect(response.status).toBe(301)
-	expect(response.headers.get('Location')).toBe('/@jane/-/agents/new?ref=email')
+	expect(response?.status).toBe(301)
+	expect(response?.headers.get('Location')).toBe(
+		'/@jane/-/agents/new?ref=email',
+	)
 })

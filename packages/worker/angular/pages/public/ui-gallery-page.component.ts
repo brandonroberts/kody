@@ -255,7 +255,12 @@ export function greet(name: string) {
 		} @else if (galleryQuery.error(); as err) {
 			<kody-route-error-page [error]="err" />
 		} @else if (galleryQuery.data()) {
-			<main class="kody-gallery" data-testid="ui-gallery-page">
+			<main
+				id="main"
+				tabindex="-1"
+				class="kody-gallery"
+				data-testid="ui-gallery-page"
+			>
 				<header style="display: grid; gap: 0.4rem;">
 					<h1 style="margin: 0; font-family: var(--font-display);">
 						UI gallery

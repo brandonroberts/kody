@@ -45,7 +45,7 @@ export function redirect(input: {
 
 export function appendSetCookies(
 	target: Headers,
-	cookies: ReadonlyArray<string> | string | null | undefined,
+	cookies: ReadonlyArray<string | null> | string | null | undefined,
 ) {
 	if (!cookies) return
 	if (typeof cookies === 'string') {

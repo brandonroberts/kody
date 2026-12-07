@@ -70,7 +70,7 @@ import {
 		}
 	`,
 	template: `
-		<div class="account-shell">
+		<main id="main" tabindex="-1" class="account-shell">
 			<kody-stack gap="lg">
 				<h1 class="page-title">Notifications</h1>
 				<kody-account-nav activePath="/account/notifications" />
@@ -168,7 +168,7 @@ import {
 					}
 				}
 			</kody-stack>
-		</div>
+		</main>
 	`,
 })
 export class AccountNotificationsPageComponent {

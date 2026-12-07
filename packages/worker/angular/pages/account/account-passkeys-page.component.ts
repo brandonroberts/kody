@@ -147,7 +147,7 @@ import {
 					<section class="account-card">
 						<kody-section title="Registered passkeys">
 							@if (passkeys().length === 0) {
-								<p class="muted">No passkeys registered yet.</p>
+								<p class="muted">No passkeys yet.</p>
 							} @else {
 								<kody-stack gap="sm">
 									@for (pk of passkeys(); track pk.id) {

@@ -51,7 +51,7 @@ import { orgWaitingWorkflowsQuery } from './workspace-rpc.ts'
 				@if (waitingQuery.isPending()) {
 					<kody-loading-indicator label="Loading waiting items" />
 				} @else if (items().length === 0) {
-					<section class="kody-card">
+					<section class="kody-card" data-testid="waiting-item-first-use">
 						<h2 class="kody-card-title">All clear</h2>
 						<p class="kody-description">
 							Nothing is currently waiting for action in @{{ orgSlug() }}.

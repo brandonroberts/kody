@@ -28,11 +28,12 @@ export const loadHome = defineServerFn({
 		const landingHeroVideos = await loadLandingHeroVideos({
 			env: getEnv(ctx.env),
 		})
+		const search = new URL(ctx.request.url).search
 		return {
 			initialHosts: pickWalkthroughHosts(),
 			landingAgentOrder: pickWithAgentOrder(),
 			landingHeroVideos,
-			head: loadDocumentHead(ctx, 'home', '/'),
+			head: loadDocumentHead(ctx, 'home', '/', undefined, search),
 		}
 	},
 })
@@ -97,11 +98,17 @@ export const loadDesktopDownloadPage = defineServerFn({
 	id: 'public/loadDesktopDownloadPage',
 	method: 'GET',
 	handler: async (_input, ctx) => {
-		const { desktopDownloadPageData } =
-			await import('#app/handlers/desktop-download.ts')
-		const data = await desktopDownloadPageData()
+		const { desktopDownloadChoice } = await import('#app/desktop-download.ts')
+		const params = new URL(ctx.request.url).searchParams
+		ctx.responseHeaders.set('Cache-Control', 'private, no-store')
+		ctx.responseHeaders.set('Vary', 'User-Agent, Sec-CH-UA')
 		return {
-			...data,
+			...desktopDownloadChoice({
+				userAgent: ctx.request.headers.get('user-agent'),
+				platform: params.get('platform') ?? params.get('os'),
+				arch: params.get('arch'),
+			}),
+			clientHints: ctx.request.headers.has('sec-ch-ua'),
 			head: loadDocumentHead(ctx, 'desktopDownload', '/download'),
 		}
 	},
@@ -116,7 +123,7 @@ export const loadFilesFeature = defineServerFn({
 		const user = await readAuthenticatedAppUser(ctx.request, env)
 		return {
 			loggedIn: Boolean(user),
-			head: loadDocumentHead(ctx, 'featuresFiles', '/features/files'),
+			head: loadDocumentHead(ctx, 'featureFiles', '/features/files'),
 		}
 	},
 })
@@ -198,6 +205,7 @@ export const loadGuestClaimPage = defineServerFn({
 			code: data.code,
 			claimed: Boolean(guest.claimedAt),
 			loggedIn: Boolean(user),
+			signedInAccount: user ? { username: user.username } : null,
 			search: data.search,
 			head: loadDocumentHead(
 				ctx,

@@ -63,7 +63,7 @@ export const loadExecutionContextsPage = defineServerFn({
 			request,
 			user,
 			orgSlug: data.orgSlug,
-			selectedContextId: data.contextId ?? null,
+			contextId: data.contextId ?? null,
 			cursor: data.cursor ?? null,
 		})
 		if ('notFound' in payload) notFound()
@@ -186,7 +186,15 @@ export const runExecutionContextDaemonAction = defineServerFn({
 	input: z.object({
 		orgSlug: orgSlugSchema,
 		contextId: segmentSchema,
-		action: z.enum(['ping', 'restart', 'stop']),
+		action: z.enum([
+			'pause',
+			'resume',
+			'restart',
+			'update',
+			'logs',
+			'problems',
+		]),
+		reason: z.string().max(200).optional(),
 	}),
 	handler: async (data, ctx) =>
 		withWebsiteMutation(
@@ -200,6 +208,7 @@ export const runExecutionContextDaemonAction = defineServerFn({
 					orgSlug: data.orgSlug,
 					contextId: data.contextId,
 					action: data.action,
+					...(data.reason ? { reason: data.reason } : {}),
 				}),
 		),
 })
@@ -207,7 +216,11 @@ export const runExecutionContextDaemonAction = defineServerFn({
 export const dismissExecutionContextNotice = defineServerFn({
 	id: 'execution-contexts/dismissExecutionContextNotice',
 	method: 'POST',
-	input: z.object({ orgSlug: orgSlugSchema, noticeId: segmentSchema }),
+	input: z.object({
+		orgSlug: orgSlugSchema,
+		contextId: segmentSchema,
+		fingerprint: z.string().min(1).max(64),
+	}),
 	handler: async (data, ctx) =>
 		withWebsiteMutation(
 			ctx,
@@ -218,7 +231,8 @@ export const dismissExecutionContextNotice = defineServerFn({
 					request,
 					user,
 					orgSlug: data.orgSlug,
-					noticeId: data.noticeId,
+					contextId: data.contextId,
+					fingerprint: data.fingerprint,
 				}),
 		),
 })
@@ -228,7 +242,9 @@ export const setExecutionChain = defineServerFn({
 	method: 'POST',
 	input: z.object({
 		orgSlug: orgSlugSchema,
-		chain: z.array(chainEntrySchema).max(maxChainContexts),
+		entries: z.array(chainEntrySchema).max(maxChainContexts + 1),
+		strict: z.boolean(),
+		ifMatch: z.string().max(200).nullable(),
 	}),
 	handler: async (data, ctx) =>
 		withWebsiteMutation(
@@ -240,7 +256,9 @@ export const setExecutionChain = defineServerFn({
 					request,
 					user,
 					orgSlug: data.orgSlug,
-					chain: data.chain,
+					entries: data.entries,
+					strict: data.strict,
+					ifMatch: data.ifMatch,
 				}),
 		),
 })
@@ -315,4 +333,90 @@ export const loadExecutionContextAudit = defineServerFn({
 					cursor: data.cursor ?? undefined,
 				}),
 		),
+})
+
+export const putDesktopExecutionFirst = defineServerFn({
+	id: 'execution-contexts/putDesktopExecutionFirst',
+	method: 'POST',
+	input: z.object({
+		orgSlug: orgSlugSchema,
+		username: z.string().min(1),
+		contextId: segmentSchema,
+		replaceContextId: segmentSchema.optional(),
+		targetOrgSlug: orgSlugSchema.optional(),
+	}),
+	handler: async (data, ctx) => {
+		const [
+			{
+				attachExecutionContextForUser,
+				loadExecutionContextsPageData,
+				setExecutionChainForUser,
+			},
+			{ desktopExecutionChain },
+		] = await Promise.all([
+			import('#app/handlers/execution-contexts.ts'),
+			import('#universal/desktop-execution.ts'),
+		])
+		return withWebsiteMutation(
+			ctx,
+			{ scope: { orgSlug: data.orgSlug, requireMembership: false } },
+			async (input) => {
+				if (input.user.username !== data.username) {
+					throw new Error('Your account changed. Start machine setup again.')
+				}
+				const page = await loadExecutionContextsPageData({
+					...input,
+					orgSlug: data.orgSlug,
+					contextId: data.contextId,
+					cursor: null,
+				})
+				if ('notFound' in page || !page.enabled || !page.personalOrg) {
+					throw new Error('Set up this machine in your personal workspace.')
+				}
+				const context = page.selected
+				if (
+					!context ||
+					context.operator.handle !== data.username ||
+					context.ownerOrg.slug !== data.orgSlug ||
+					context.status === 'revoked'
+				) {
+					throw new Error('This machine is not registered to your account.')
+				}
+				let chainOrg = { ...input, orgSlug: data.orgSlug }
+				let chain = page.chain
+				if (data.targetOrgSlug && data.targetOrgSlug !== data.orgSlug) {
+					chainOrg = { ...input, orgSlug: data.targetOrgSlug }
+					const target = await loadExecutionContextsPageData({
+						...chainOrg,
+						contextId: null,
+						cursor: null,
+					})
+					if ('notFound' in target || !target.enabled || target.personalOrg) {
+						throw new Error(
+							`Execution contexts are not available in @${data.targetOrgSlug}.`,
+						)
+					}
+					const attached = await attachExecutionContextForUser({
+						...input,
+						orgSlug: data.orgSlug,
+						contextId: data.contextId,
+						targetOrgSlug: data.targetOrgSlug,
+					})
+					if (!attached.ok) throw new Error(attached.message)
+					chain = target.chain
+				}
+				const result = await setExecutionChainForUser({
+					...chainOrg,
+					...desktopExecutionChain(
+						chain,
+						data.contextId,
+						data.replaceContextId,
+					),
+					ifMatch: chain.updatedAt,
+				})
+				if (!result.ok) throw new Error(result.message)
+				return result
+			},
+		)
+	},
 })

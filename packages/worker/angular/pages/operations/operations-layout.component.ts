@@ -1,14 +1,13 @@
-import { isPlatformServer } from '@angular/common'
 import {
 	ChangeDetectionStrategy,
 	Component,
 	computed,
 	inject,
-	PLATFORM_ID,
 	type Signal,
 } from '@angular/core'
 import { toSignal } from '@angular/core/rxjs-interop'
 import { ActivatedRoute, Router, RouterOutlet } from '@angular/router'
+import { KodyCommandTriggerComponent } from '#angular/commands/index.ts'
 import {
 	KodyWorkspaceShellComponent,
 	type WorkspaceNavItem,
@@ -25,7 +24,6 @@ function createOperationsMatchedScope(): Signal<MatchedPageScope> {
 	const route = inject(ActivatedRoute)
 	const router = inject(Router)
 	const scopeStore = inject(MatchedPageScopeStore)
-	const platformId = inject(PLATFORM_ID)
 
 	const paramMap = toSignal(route.paramMap, {
 		initialValue: route.snapshot.paramMap,
@@ -34,9 +32,7 @@ function createOperationsMatchedScope(): Signal<MatchedPageScope> {
 	return computed(() => {
 		const committed = scopeStore.committedScope()
 		const slug = paramMap().get('orgSlug') ?? committed?.orgSlug ?? null
-		const actorKey =
-			committed?.actorKey ??
-			(isPlatformServer(platformId) ? null : readDocumentActorKey())
+		const actorKey = committed?.actorKey ?? readDocumentActorKey()
 		const href =
 			committed?.pageLocation.href ??
 			router.url ??
@@ -54,7 +50,11 @@ function createOperationsMatchedScope(): Signal<MatchedPageScope> {
 @Component({
 	selector: 'kody-operations-layout',
 	standalone: true,
-	imports: [KodyWorkspaceShellComponent, RouterOutlet],
+	imports: [
+		KodyCommandTriggerComponent,
+		KodyWorkspaceShellComponent,
+		RouterOutlet,
+	],
 	providers: [
 		{
 			provide: MATCHED_PAGE_SCOPE,
@@ -64,6 +64,7 @@ function createOperationsMatchedScope(): Signal<MatchedPageScope> {
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	template: `
 		<kody-workspace-shell [navItems]="navItems()">
+			<kody-command-trigger kodyWorkspaceHeaderActions />
 			<router-outlet />
 		</kody-workspace-shell>
 	`,

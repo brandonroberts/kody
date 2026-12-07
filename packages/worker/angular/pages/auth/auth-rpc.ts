@@ -6,6 +6,8 @@
  * (zero loopback fetch) and client bundles never import server modules.
  */
 
+import type { OAuthAuthorizeClientFailure } from '#universal/oauth-authorize-client-failure.ts'
+
 export type AuthProviderSummary = {
 	id: string
 	label: string
@@ -57,10 +59,7 @@ export type OAuthAuthorizePayload = {
 		allowGuest?: boolean
 		state?: string
 		hiddenFields?: Record<string, string>
-		clientFailure?: {
-			code?: string
-			message?: string
-		} | null
+		clientFailure?: OAuthAuthorizeClientFailure | null
 	}
 	session: {
 		username?: string | null
@@ -105,6 +104,7 @@ export type GuestClaimPageData = {
 	code: string
 	claimed: boolean
 	loggedIn: boolean
+	signedInAccount?: { username: string } | null
 	search: string
 }
 

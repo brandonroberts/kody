@@ -116,7 +116,10 @@ async function unlessEmailReadMissing<T>(
 	}
 }
 
-function readJsonRecord(value: string): Record<string, unknown> | null {
+function readJsonRecord(
+	value: string | Record<string, unknown>,
+): Record<string, unknown> | null {
+	if (typeof value !== 'string') return value
 	try {
 		const parsed = JSON.parse(value) as unknown
 		return parsed && typeof parsed === 'object' && !Array.isArray(parsed)

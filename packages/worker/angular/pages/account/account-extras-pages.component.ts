@@ -114,7 +114,13 @@ export type AccountExtraView =
 								@if (
 									oauthClients().length === 0 && packageApps().length === 0
 								) {
-									<p class="muted">No connected applications yet.</p>
+									<p class="muted">
+										{{
+											isMcpOauthClients()
+												? 'No clients yet.'
+												: 'No connected applications yet.'
+										}}
+									</p>
 								} @else {
 									<kody-stack gap="sm">
 										@for (client of oauthClients(); track client.id) {
@@ -343,10 +349,14 @@ export class AccountExtrasPageComponent {
 		return `/@${encodeURIComponent(personal.slug)}/-/${this.redirectSection()}`
 	})
 
+	protected readonly isMcpOauthClients = signal(
+		this.route.snapshot.data['routeId'] === 'accountMcpOauthClients',
+	)
+
 	protected readonly heading = computed(() => {
 		switch (this.viewKind()) {
 			case 'connected-apps':
-				return 'Connected apps'
+				return this.isMcpOauthClients() ? 'MCP OAuth clients' : 'Connected apps'
 			case 'experiments':
 				return 'Experiments'
 			case 'delete':

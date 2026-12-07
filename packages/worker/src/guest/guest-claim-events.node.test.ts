@@ -78,13 +78,10 @@ vi.mock('#worker/run-records/service.ts', () => ({
 		importRunHistory: async () => ({ imported: 0 }),
 	}),
 }))
-const env = vi.hoisted(() => ({ current: {} as Env }))
-vi.mock('../../start/server/request-env.ts', () => ({
-	getStartRequestEnv: () => env.current,
-}))
+const env = { current: {} as Env }
 
 const { handleGuestClaimPost } =
-	await import('../../start/server/guest-claim-protocol.ts')
+	await import('../../angular/http-routes/auth-and-protocols.ts')
 const { guestClaimFinishCapability, guestClaimStartCapability } =
 	await import('#mcp/capabilities/account/guest-claim.ts')
 
@@ -186,8 +183,8 @@ function expectOnlyOneClaimEvent() {
 }
 
 function claimPost(code: string, fields: Record<string, string>) {
-	return handleGuestClaimPost({
-		request: new Request(`${baseUrl}/claim/${code}`, {
+	return handleGuestClaimPost(
+		new Request(`${baseUrl}/claim/${code}`, {
 			method: 'POST',
 			headers: {
 				Origin: baseUrl,
@@ -195,8 +192,9 @@ function claimPost(code: string, fields: Record<string, string>) {
 			},
 			body: new URLSearchParams(fields),
 		}),
-		params: { code },
-	})
+		env.current,
+		code,
+	)
 }
 
 function capabilityContext(personId: string) {
