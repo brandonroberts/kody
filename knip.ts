@@ -11,6 +11,9 @@ export default defineConfig({
 		// Angular standalone components, DI tokens, and barrel re-exports are
 		// consumed via templates, route configs, and test harnesses.
 		'packages/worker/angular/**': ['exports', 'types'],
+		// TanStack Start app retained side-by-side alongside the Angular port;
+		// several worker/tool callers moved to Angular or src/billing/.
+		'packages/worker/start/**': ['exports', 'types'],
 		// Shared client/universal modules and worker handlers retained across the
 		// Angular cutover for ongoing parity and tooling consumers.
 		'packages/worker/client/**': ['files', 'exports', 'types'],
@@ -70,6 +73,9 @@ export default defineConfig({
 			project: ['**/*.cjs'],
 		},
 		'packages/worker': {
+			paths: {
+				'#start/server/*': ['./start/server/*.ts'],
+			},
 			entry: [
 				'angular/main.ts',
 				'angular/main.server.ts',
@@ -78,8 +84,15 @@ export default defineConfig({
 				'angular/app.routes.ts',
 				'angular/routes/**/*.routes.ts',
 				'angular/perf-probe.ts',
+				'start/client.tsx',
+				'start/start.ts',
+				'start/server.ts',
+				'start/router.tsx',
+				'start/routeTree.gen.ts',
+				'start/routes/**/*.{ts,tsx}',
 				// Vite builds these independent sandbox scripts by filename.
 				'client/office-viewers/{docx,xlsx,pptx}.ts',
+				'start/pages/file-viewers/hosts/{docx,xlsx,pptx}.ts',
 				'src/mcp/instructions/**/*.ts',
 				// Wrangler mains of packages/platform-worker and packages/runtime-worker.
 				'src/platform-worker.ts',
@@ -99,10 +112,11 @@ export default defineConfig({
 				'src/test-support/*-stub.ts',
 			],
 			project: [
-				'src/**/*.ts',
+				'src/**/*.{ts,tsx}',
 				'angular/**/*.ts',
-				'client/**/*.ts',
-				'universal/**/*.ts',
+				'start/**/*.{ts,tsx}',
+				'client/**/*.{ts,tsx}',
+				'universal/**/*.{ts,tsx}',
 			],
 		},
 		'packages/jobs-worker': {

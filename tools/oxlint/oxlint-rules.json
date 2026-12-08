@@ -197,8 +197,15 @@
 				"packages/worker/src/publish-offload/builder-entry.ts",
 				"packages/worker/src/publish-offload/builder-workerd-entry.ts",
 				"packages/worker/angular/server.ts",
+				"packages/worker/start/server.ts",
+				"packages/worker/start/mockups/**/*.mockup.tsx",
 				"packages/cli/test/fixtures/**",
-				"packages/status/fixtures/**"
+				"packages/status/fixtures/**",
+				"packages/worker/start/pages/file-viewers/*-file-viewer.tsx",
+				"packages/worker/start/pages/collaborative-file-view.tsx",
+				"packages/worker/start/pages/file-permissions-panel.tsx",
+				"packages/worker/start/pages/file-storage-settings.tsx",
+				"packages/worker/start/pages/workspace-mermaid.tsx"
 			],
 			"rules": {
 				"import/no-default-export": "off"
@@ -213,6 +220,7 @@
 		{
 			"files": [
 				"packages/worker/angular/**",
+				"packages/worker/start/**",
 				"packages/worker/client/**",
 				"packages/worker/universal/**"
 			],

@@ -1,0 +1,358 @@
+/** @jsxImportSource @emotion/react */
+import {
+	closeDetails,
+	useCloseOnNavigation,
+} from '../components/close-on-navigation.ts'
+import type { CSSObject } from '@emotion/react'
+import type { ReactNode } from 'react'
+import { SiteLink } from '../components/site-link.tsx'
+import { ExperimentBadge } from '../components/experiment-badge.tsx'
+import { renderIcon, type IconName } from '../components/icon.tsx'
+import { colors, transitions, spacing } from '#universal/styles/tokens.ts'
+import {
+	accountRailGapBelowHeader,
+	hoverMq,
+	siteHeaderHeight,
+} from '#universal/styles/style-primitives.ts'
+import {
+	WorkspaceSwitcher,
+	type WorkspaceSwitcherData,
+} from '../components/workspace-switcher.tsx'
+
+/** Account nav collapses to a wrapping row below this width. */
+export const accountManagementNarrowMq = '@media (max-width: 600px)'
+
+type AccountManagementLinkNavItem = {
+	href: string
+	label: string
+	active: boolean
+	icon?: IconName
+	/** Marks a feature that is still an experiment. */
+	experiment?: boolean
+}
+
+type AccountManagementLinkNavGroup = {
+	note?: string
+	label: string | null
+	items: Array<AccountManagementLinkNavItem>
+}
+
+type AccountManagementLinkNavProps = {
+	mobileFooter?: ReactNode
+	label: string
+	/** Names whose settings these are: "Account", or "Workspace" plus `@slug`. */
+	heading?: { eyebrow: string; name?: string }
+	/** Draws the heading as the organization switcher (workspace rails). */
+	workspaceSwitcher?: WorkspaceSwitcherData
+	/**
+	 * Where to render `workspaceSwitcher`. `drawer` keeps the mobile menu
+	 * switcher when the desktop rail copy lives outside this component.
+	 */
+	workspaceSwitcherPlacement?: 'both' | 'rail' | 'drawer'
+	groups: Array<AccountManagementLinkNavGroup>
+}
+
+type AccountManagementInlineLinkNavProps = {
+	label: string
+	items: Array<AccountManagementLinkNavItem>
+}
+
+const railHeadingCss = {
+	display: 'grid',
+	gap: '0.1rem',
+	padding: `0 ${spacing.sm} ${spacing.sm}`,
+	margin: 0,
+	minWidth: 0,
+}
+
+const railEyebrowCss = {
+	fontSize: '0.72rem',
+	fontWeight: 650,
+	letterSpacing: '0.06em',
+	textTransform: 'uppercase' as const,
+	color: colors.textMuted,
+}
+
+const railNameCss = {
+	fontWeight: 650,
+	fontSize: '0.875rem',
+	color: colors.text,
+	overflow: 'hidden',
+	textOverflow: 'ellipsis',
+	whiteSpace: 'nowrap' as const,
+}
+
+const railGroupLabelCss = {
+	margin: 0,
+	padding: `${spacing.md} ${spacing.sm} ${spacing.xs}`,
+	fontSize: '0.72rem',
+	fontWeight: 650,
+	letterSpacing: '0.06em',
+	textTransform: 'uppercase' as const,
+	color: colors.textMuted,
+}
+
+const railGroupCss = {
+	display: 'flex',
+	flexDirection: 'column' as const,
+	gap: '0.1rem',
+}
+
+function renderRailHeading(heading: AccountManagementLinkNavProps['heading']) {
+	if (!heading) return null
+	return (
+		<p css={railHeadingCss} data-account-nav-heading>
+			<span css={railEyebrowCss}>{heading.eyebrow}</span>
+			{heading.name ? <span css={railNameCss}>{heading.name}</span> : null}
+		</p>
+	)
+}
+
+function renderRailGroups(
+	groups: Array<AccountManagementLinkNavGroup>,
+	linkCss: CSSObject,
+) {
+	return groups.map((group, index) => (
+		<div
+			key={group.label ?? `group-${index}`}
+			role={group.label ? 'group' : undefined}
+			aria-label={group.label ?? undefined}
+			css={railGroupCss}
+		>
+			{group.label ? (
+				<p data-rail-section aria-hidden="true" css={railGroupLabelCss}>
+					<span data-rail-label>{group.label}</span>
+				</p>
+			) : null}
+			{group.note ? (
+				<p
+					css={{
+						margin: 0,
+						padding: `${spacing.xs} ${spacing.sm} ${spacing.sm}`,
+						fontSize: '0.8rem',
+						lineHeight: 1.4,
+						color: colors.textMuted,
+					}}
+					data-rail-label
+					data-testid="account-rail-group-note"
+				>
+					{group.note}
+				</p>
+			) : null}
+			{renderAccountNavLinks(group.items, linkCss)}
+		</div>
+	))
+}
+
+/** `.account-nav a` — quiet link pills; only the current one goes green. */
+const accountNavLinkCss: CSSObject = {
+	position: 'relative',
+	display: 'flex',
+	alignItems: 'center',
+	gap: spacing.sm,
+	padding: `${spacing.xs} ${spacing.sm}`,
+	borderRadius: '10px',
+	color: colors.textMuted,
+	fontWeight: 400,
+	fontSize: '0.875rem',
+	textDecoration: 'none',
+	transition: `color ${transitions.fast}, background-color ${transitions.fast}`,
+	'& [data-icon]': {
+		flex: 'none',
+	},
+	[hoverMq]: {
+		'&:hover': {
+			color: colors.text,
+			backgroundColor: colors.surface,
+			transition: 'none',
+		},
+	},
+	'&[aria-current]': {
+		fontWeight: 500,
+		color: colors.primaryText,
+		backgroundColor: colors.primarySoft,
+	},
+}
+
+const accountMobileNavLinkCss: CSSObject = {
+	...accountNavLinkCss,
+	display: 'flex',
+	alignItems: 'center',
+	minHeight: '44px',
+	padding: `${spacing.sm} ${spacing.md}`,
+	borderRadius: '0.45rem',
+}
+
+const accountMobileMenuCss: CSSObject = {
+	display: 'none',
+	border: `1px solid ${colors.border}`,
+	borderRadius: '0.75rem',
+	background: colors.surface,
+	'& > summary': {
+		display: 'flex',
+		alignItems: 'center',
+		gap: spacing.sm,
+		minHeight: '44px',
+		padding: `${spacing.sm} ${spacing.md}`,
+		cursor: 'pointer',
+		fontWeight: 650,
+		color: colors.text,
+		listStyle: 'none',
+	},
+	'& > summary::-webkit-details-marker': { display: 'none' },
+	'& > summary::marker': { content: '""' },
+	'& > summary [data-icon]': {
+		flex: 'none',
+		color: colors.textMuted,
+	},
+	'& > nav': {
+		display: 'grid',
+		gap: '0.1rem',
+		padding: `${spacing.sm} ${spacing.sm} ${spacing.sm}`,
+		borderTop: `1px solid ${colors.border}`,
+	},
+	[accountManagementNarrowMq]: {
+		display: 'block',
+	},
+}
+
+const accountMobileMenuCurrentCss: CSSObject = {
+	color: colors.textMuted,
+	fontWeight: 500,
+	fontSize: '0.9rem',
+}
+
+function renderAccountNavLinks(
+	items: Array<AccountManagementLinkNavItem>,
+	linkCss: CSSObject,
+) {
+	return items.map((item) => (
+		<SiteLink
+			key={item.href}
+			href={item.href}
+			aria-current={item.active ? 'page' : undefined}
+			css={linkCss}
+		>
+			{item.icon ? renderIcon(item.icon, { size: '1.05em' }) : null}
+			<span data-rail-label>{item.label}</span>
+			{item.experiment ? (
+				<span data-rail-label data-rail-badge>
+					<ExperimentBadge id={`experiment-rail-${item.href}`} />
+				</span>
+			) : null}
+		</SiteLink>
+	))
+}
+
+export function AccountManagementLinkNav(props: AccountManagementLinkNavProps) {
+	const closeOnNavigation = useCloseOnNavigation(closeDetails)
+	{
+		const current = props.groups
+			.flatMap((group) => group.items)
+			.find((item) => item.active)
+		const switcherPlacement = props.workspaceSwitcherPlacement ?? 'both'
+		const showRailSwitcher =
+			Boolean(props.workspaceSwitcher) &&
+			(switcherPlacement === 'both' || switcherPlacement === 'rail')
+		const showDrawerSwitcher =
+			Boolean(props.workspaceSwitcher) &&
+			(switcherPlacement === 'both' || switcherPlacement === 'drawer')
+		return (
+			<>
+				<nav
+					aria-label={props.label}
+					data-account-nav
+					css={{
+						// Normal flow reserves the full rail height in server-rendered HTML.
+						height: '100%',
+						width: '200px',
+						[accountManagementNarrowMq]: {
+							display: 'none',
+						},
+					}}
+				>
+					<div
+						css={{
+							// Sticks at the header bottom so natural and sticky
+							// tops match (no short-list jump). Padding restores
+							// the established long-list breathing room so the
+							// first rail content lands at `accountRailContentTop`.
+							position: 'sticky',
+							top: siteHeaderHeight,
+							paddingTop: accountRailGapBelowHeader,
+							display: 'flex',
+							flexDirection: 'column',
+							gap: '0.1rem',
+						}}
+					>
+						{showRailSwitcher && props.workspaceSwitcher ? (
+							<WorkspaceSwitcher
+								{...props.workspaceSwitcher}
+								placement="rail"
+							/>
+						) : (
+							renderRailHeading(props.heading)
+						)}
+						{renderRailGroups(props.groups, accountNavLinkCss)}
+					</div>
+				</nav>
+				<details css={accountMobileMenuCss} ref={closeOnNavigation}>
+					<summary>
+						{renderIcon('menu', { size: '1.05em' })}
+						<span>
+							{props.heading?.name ?? props.heading?.eyebrow ?? props.label}
+						</span>
+						{current ? (
+							<span css={accountMobileMenuCurrentCss}>{current.label}</span>
+						) : null}
+					</summary>
+					<nav aria-label={props.label}>
+						{showDrawerSwitcher && props.workspaceSwitcher ? (
+							<WorkspaceSwitcher
+								{...props.workspaceSwitcher}
+								placement="drawer"
+							/>
+						) : null}
+						{renderRailGroups(props.groups, accountMobileNavLinkCss)}
+					</nav>
+					{props.mobileFooter}
+				</details>
+			</>
+		)
+	}
+}
+
+/**
+ * In-flow pill row for filters and other secondary link sets. Do not use
+ * `AccountManagementLinkNav` for this — that component is the unique
+ * `[data-account-nav]` rail rendered in the shell navigation column.
+ */
+export function AccountManagementInlineLinkNav(
+	props: AccountManagementInlineLinkNavProps,
+) {
+	return (
+		<nav
+			aria-label={props.label}
+			css={{
+				display: 'flex',
+				flexWrap: 'wrap',
+				alignItems: 'center',
+				gap: spacing.xs,
+			}}
+		>
+			{props.items.map((item) => (
+				<SiteLink
+					key={item.href}
+					href={item.href}
+					aria-current={item.active ? 'page' : undefined}
+					css={accountMobileNavLinkCss}
+				>
+					{item.label}
+					{item.experiment ? (
+						<ExperimentBadge id={`experiment-menu-${item.href}`} />
+					) : null}
+				</SiteLink>
+			))}
+		</nav>
+	)
+}

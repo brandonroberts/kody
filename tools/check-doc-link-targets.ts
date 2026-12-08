@@ -74,6 +74,7 @@ const nonDocExamples = new Map([
 		'packages/worker/angular/pages/admin/admin-banners-page.component.ts',
 		new Set(['/docs/changelog']),
 	],
+	['packages/worker/start/routes/guides[.]json.ts', new Set(['/guides.json'])],
 	[
 		'packages/worker/universal/package-readme-images.ts',
 		new Set(['docs/README.md']),

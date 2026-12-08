@@ -17,10 +17,13 @@ export type FileRoutesByFullPath = {
 	'/@{$orgSlug}/-/activity/$runId': string
 	'/@{$orgSlug}/-/agents': string
 	'/@{$orgSlug}/-/agents/new': string
+	'/@{$orgSlug}/-/agents/new/$agent': string
 	'/@{$orgSlug}/-/apps': string
 	'/@{$orgSlug}/-/billing': string
+	'/@{$orgSlug}/-/billing/checkout': string
 	'/@{$orgSlug}/-/billing/move-plan': string
 	'/@{$orgSlug}/-/billing/success': string
+	'/@{$orgSlug}/-/connect/secrets': string
 	'/@{$orgSlug}/-/connections': string
 	'/@{$orgSlug}/-/connections/$': string
 	'/@{$orgSlug}/-/credentials': string
